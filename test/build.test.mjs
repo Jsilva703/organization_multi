@@ -29,7 +29,11 @@ test('pacote de instalação inclui ícones e abre a interface a partir do cache
    caches:{open:async()=>cache},fetch:async()=>{throw Error('offline');}
   });
   let pending;handlers.install({waitUntil:p=>{pending=p;}});await pending;
-  for(const p of ['./index.html','./styles.css','./src/app.mjs','./assets/app-180.png','./manifest.webmanifest']) assert(files.has(p));
+  for(const p of ['./index.html','./assets/app-180.png','./manifest.webmanifest']) assert(files.has(p));
+ const html=(await get('index.html')).toString();
+ const style=html.match(/href="(\.\/styles\.[a-f0-9]+\.css)"/)?.[1];
+ const script=html.match(/src="(\.\/release\/[a-f0-9]+\/src\/app\.mjs)"/)?.[1];
+ assert(files.has(style)&&files.has(script));
   handlers.fetch({request:{url:'https://ritmo.example/',method:'GET',mode:'navigate'},respondWith:p=>{pending=p;}});
   assert.match((await pending).toString(),/<title>Ritmo/);
   assert(![...files.keys()].some(s=>s.includes('localStorage')));

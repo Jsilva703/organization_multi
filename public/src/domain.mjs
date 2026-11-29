@@ -69,3 +69,49 @@ export function cycleDue(cycle,now=new Date()){
 }
 export const humanDate = (key,opts={day:'numeric',month:'long'}) => dateOf(key).toLocaleDateString('pt-BR',opts);
 export const capital = text => text.charAt(0).toUpperCase()+text.slice(1);
+
+export const toMinutes=time=>validTime(time)?Number(time.slice(0,2))*60+Number(time.slice(3)):null;
+export const fromMinutes=min=>Number.isInteger(min)&&min>=0&&min<1440?pad(Math.floor(min/60))+':'+pad(min%60):'';
+export const dateLabel=(d)=>capital(humanDate(d,{weekday:'short',day:'numeric',month:'short'}).replaceAll('.',''));
+export const scheduleLabel=i=>i.time?(i.endTime?i.time+'–'+i.endTime:i.time):'Sem horário';
+export function weekStart(day){return addDays(day,-((dateOf(day).getDay()+6)%7));}
+export const weekDates=day=>Array.from({length:7},(_,i)=>addDays(weekStart(day),i));
+export function welcome(now=new Date(),name=''){
+ const h=now.getHours();const k=h<12?'morning':h<18?'afternoon':'night';
+ const copy={morning:['Bom dia','Um passo de cada vez também é progresso.'],afternoon:['Boa tarde','Ainda dá tempo de fazer o que importa pra você.'],night:['Boa noite','Descansar também é parte de cuidar de você.']}[k];
+ return {period:k,greeting:copy[0]+(name?', '+name:'')+'!',quote:copy[1]};
+}
+export function nextTimed(items,completed,day,now){
+ return entriesFor(items,day).find(i=>i.time&&!isDue(day,i.endTime||i.time,now)&&!(completed[i.id]||[]).includes(day))??null;
+}
+export function freeSuggestions(items,day,{ignoreId='',duration=30,preferred='',now=new Date()}={}){
+ const spans=entriesFor(items,day).filter(i=>i.id!==ignoreId&&i.time).map(i=>{
+  const start=toMinutes(i.time);return [start,toMinutes(i.endTime)??start+30];
+ });
+ const floor=day===keyOf(now)?now.getHours()*60+now.getMinutes():0;
+ const eligible=m=>m>=floor&&m+duration<1440&&!spans.some(([s,e])=>m<e&&s<m+duration);
+ const start=toMinutes(preferred)??(9*60);
+ const candidates=Array.from({length:26},(_,i)=>9*60+i*30).filter(eligible);
+ return candidates.sort((a,b)=>Math.abs(a-start)-Math.abs(b-start)||a-b).slice(0,3).sort((a,b)=>a-b).map(fromMinutes);
+}
+export function hasOverlap(items,day,item){
+ const a=toMinutes(item.time);if(a===null)return false;
+ const b=toMinutes(item.endTime)??a+30;
+ return entriesFor(items,day).some(i=>{
+   const s=toMinutes(i.time);return i.id!==item.id&&s!==null&&a<(toMinutes(i.endTime)??s+30)&&s<b;
+ });
+}
+// Assign lanes within each overlap cluster. All values consumed by CSS are bounded integers.
+export function timeline(items){
+ const spans=items.filter(i=>validTime(i.time)).map(i=>{
+  const start=toMinutes(i.time);return {item:i,start,end:toMinutes(i.endTime)??Math.min(start+30,1440)};
+ }).sort((a,b)=>a.start-b.start||b.end-a.end);
+ const result=[];let cluster=[],ends=[],right=-1;
+ const flush=()=>{for(const s of cluster)result.push({...s,lanes:ends.length});cluster=[];ends=[];right=-1;};
+ for(const s of spans){
+  if(s.start>=right)flush();
+  let lane=ends.findIndex(end=>end<=s.start);if(lane<0)lane=ends.length;
+  ends[lane]=s.end;cluster.push({...s,lane});right=Math.max(right,s.end);
+ }
+ flush();return result;
+}

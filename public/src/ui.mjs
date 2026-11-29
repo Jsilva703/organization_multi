@@ -1,4 +1,4 @@
-import {HAIR,REPEATS,TYPES,entriesFor,monthGrid,moveMonth,dateOf,humanDate,capital,isDue,cycleDue,nextHair,occurs} from './domain.mjs';
+import {HAIR,REPEATS,TYPES,entriesFor,monthGrid,moveMonth,dateOf,humanDate,capital,isDue,cycleDue,nextHair,occurs,welcome,nextTimed,weekDates,dateLabel,scheduleLabel,timeline,fromMinutes,toMinutes,freeSuggestions,hasOverlap} from './domain.mjs';
 export const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ico=(n)=>`<img class="icon" src="./assets/${n}.svg" alt="">`;
 const btn=(title,action,cl='primary',data='')=>`<button type="button" class="${cl}" data-action="${action}" ${data}>${e(title)}</button>`;
@@ -17,29 +17,65 @@ const route=(t,n,i,color,a,g='')=>`<button class="route" data-action="${a}" data
 function items(s,all,d,now){
  return all.length?`<ul class="items">${all.map(i=>{
  const checked=done(s,i,d);
- const meta=[i.time,groupName(s,i.group),i.type==='reminder'?(isDue(d,i.time,now)&&!checked?'Lembrete pendente':'Lembrete'):''].filter(Boolean).join(' · ');
+ const meta=[i.time?scheduleLabel(i):'',groupName(s,i.group),i.type==='reminder'?(isDue(d,i.time,now)&&!checked?'Lembrete pendente':'Lembrete'):''].filter(Boolean).join(' · ');
  return `<li class="item ${checked?'done':''}"><label class="task-check"><input type="checkbox" data-action="toggle" data-id="${e(i.id)}" data-date="${d}" aria-label="${e(i.title)}" ${checked?'checked':''}><span aria-hidden="true">${ico('IconeCheckGreen17')}</span></label><button class="item-text" data-action="edit" data-id="${e(i.id)}"><strong>${e(i.title)}</strong><small>${e(meta)}</small></button></li>`;
  }).join('')}</ul>`:'';
 }
-export function today(s,d,now){
- const all=entriesFor(s.items,d), completed=all.filter(i=>done(s,i,d)).length, next=nextHair(s.items,s.completed,d);
- return `${heading('Hoje',long(d),d)}
- <section class="hero" aria-label="Progresso de hoje">${ico('IlustracaoRitmoEmOrbita')}<div class="kicker">No seu ritmo</div><strong class="hero-number">${completed} de ${all.length}</strong><div class="hero-caption">atividades concluídas</div><progress value="${completed}" max="${all.length||1}" aria-label="Progresso do dia"></progress></section>
+export function today(s,d,now,hideQuote=false){
+ const all=entriesFor(s.items,d), completed=all.filter(i=>done(s,i,d)).length, next=nextHair(s.items,s.completed,d), imminent=nextTimed(s.items,s.completed,d,now);
+ const words=welcome(now,s.prefs?.name);
+ return `<header class="screen-head welcome-head"><div class="kicker">Ritmo / Hoje</div><button class="soft-icon" data-action="preferences" aria-label="Configurações">${ico('Settings')}</button><h1>${e(words.greeting)}</h1><p>${e(long(d))}</p></header>
+ ${s.prefs?.showQuote!==false&&!hideQuote?`<section class="welcome-quote ${words.period}"><div class="kicker">No seu ritmo</div><p>${e(words.quote)}</p>${ico('IlustracaoRitmoEmOrbita')}<button class="quote-close" data-action="hide-quote" aria-label="Ocultar frase por hoje">${ico('Dismiss')}</button></section>`:''}
+ ${imminent?`<button class="route next-time" data-action="edit" data-id="${e(imminent.id)}"><span class="route-mark lime">${ico('Clock')}</span><span class="route-text"><span class="kicker">Próximo horário</span><strong>${e(imminent.title)}</strong><small>${e(scheduleLabel(imminent)+' · '+groupName(s,imminent.group))}</small></span>${ico('IconeChevPurple18')}</button>`:`<div class="route next-time"><span class="route-mark lime">${ico('Clock')}</span><span class="route-text"><span class="kicker">Agenda de hoje</span><strong>${all.length?'Sem mais horários hoje':'Nenhum horário marcado'}</strong><small>Planeje quando quiser.</small></span></div>`}
  ${cycleDue(s.cycle,now)?`<button class="personal-alert" data-action="cycle">${ico('IconeBellPurple22')} Ver seu lembrete pessoal ${ico('IconeChevPurple18')}</button>`:''}
- <section class="block"><h2>Tarefas do dia</h2>${items(s,all,d,now)||empty('Seu dia começa aqui','Adicione uma tarefa ou um lembrete com o botão +.')}</section>
- <section class="block"><h2>Próxima rotina</h2><div class="tinted">${route('Cronograma capilar',next?`${stamp(next.occurrence,next.time,d)} · ${HAIR.find(x=>x.id===next.stage).name}`:'Escolha uma etapa para começar','IconeSparkPurple20','paper','hair')}</div></section>`;
+ <section class="block"><div class="section-head"><div><h2>Tarefas do dia</h2><div class="day-progress"><span>${completed} de ${all.length} concluídas</span><progress value="${completed}" max="${all.length||1}" aria-label="Progresso do dia"></progress></div></div>${createButton(d)}</div>${items(s,all,d,now)||empty('Seu dia começa aqui','Adicione uma tarefa ou um lembrete com o botão +.')}</section>
+ <section class="block"><button class="secondary" data-action="open-calendar">Ver agenda de hoje</button><div class="tinted today-routine">${route('Cronograma capilar',next?`${stamp(next.occurrence,next.time,d)} · ${HAIR.find(x=>x.id===next.stage).name}`:'Escolha uma etapa para começar','IconeSparkPurple20','paper','hair')}</div></section>`;
 }
-export function calendar(s,selected,month,d,now){
- const label=capital(humanDate(month+'-01',{month:'long',year:'numeric'}).replace(' de ',' '));
- return `${heading('Calendário','Escolha uma data para ver o dia.',selected)}
- <section class="calendar-box" aria-label="Calendário mensal"><div class="calendar-top"><h2>${e(label)}</h2><div>${[-1,1].map(n=>`<button class="icon-button" data-action="month" data-month="${moveMonth(month,n)}" aria-label="${n<0?'Mês anterior':'Próximo mês'}">${ico(n<0?'IconeBackPurple20':'IconeChevPurple19')}</button>`).join('')}</div></div>
- <div class="calendar-grid">${['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map(x=>`<span class="weekday" aria-label="${x}">${x[0]}</span>`).join('')}
+const createButton=d=>`<button class="plus" data-action="new" data-date="${e(d)}" aria-label="Nova atividade">${ico('IconePlusPaper24')}</button>`;
+const monthHeading=month=>capital(humanDate(month+'-01',{month:'long',year:'numeric'}).replace(' de ',' '));
+const modes=[['day','Dia'],['week','Semana'],['month','Mês']];
+const weekday=['SEG','TER','QUA','QUI','SEX','SÁB','DOM'];
+function monthCells(s,month,selected,today,picker=false){
+ return `<div class="calendar-grid">${weekday.map(x=>`<span class="weekday">${x}</span>`).join('')}
  ${monthGrid(month).map(k=>{
- const count=s.items.reduce((n,i)=>n+Number(occurs(i,k)),0), on=k===selected;
- return `<button class="${k.startsWith(month)?'':'outside'} ${on?'selected':''} ${count?'marked':''}" data-action="day" data-date="${k}" aria-pressed="${on}" ${k===d?'aria-current="date"':''} aria-label="${e(long(k))}${count?', '+count+' atividades':''}"><span>${dateOf(k).getDate()}</span></button>`;
- }).join('')}</div></section>
- <section class="block"><div class="section-head"><h2>${e(long(selected))}</h2>${btn('Hoje','day','text-button',`data-date="${d}"`)}</div>${items(s,entriesFor(s.items,selected),selected,now)||empty('Nada marcado','Use o botão + para planejar este dia.')}</section>
+ const count=s.items.reduce((n,i)=>n+Number(occurs(i,k)),0);
+ return `<button type="button" class="${k.startsWith(month)?'':'outside'} ${k===selected?'selected':''} ${count?'marked':''}" data-action="${picker?'pick-day':'day'}" data-date="${e(k)}" aria-pressed="${k===selected}" ${k===today?'aria-current="date"':''} aria-label="${e(long(k))}${count?', '+count+' atividades':''}"><span>${dateOf(k).getDate()}</span></button>`;}).join('')}</div>`;
+}
+function weekStrip(s,day,action='day'){
+ return `<div class="week-strip" aria-label="Dias da semana">${weekDates(day).map((d,i)=>{
+ const count=s.items.filter(x=>occurs(x,d)).length;
+ return `<button type="button" data-action="${action}" data-date="${d}" aria-pressed="${d===day}" aria-label="${e(long(d))}${count?', '+count+' atividades':''}"><small>${weekday[i]}</small><strong>${dateOf(d).getDate()}</strong>${count?'<span class="day-dot"></span>':''}</button>`;}).join('')}</div>`;
+}
+const shade=id=>id==='casa'?'green':id==='cuidado'?'care':'personal';
+function timeGrid(s,days,selected,now){
+ const perDay=days.map(d=>entriesFor(s.items,d)), start=8*60, end=21*60;
+ const spans=perDay.map(timeline);
+ const clocks=Array.from({length:(end-start)/60},(_,i)=>start+i*60);
+ function entry(s,item,date){
+ return `<button class="event-block ${shade(item.item.group)}" type="button" data-event="true" data-start="${item.start}" data-end="${item.end}" data-lane="${item.lane}" data-lanes="${item.lanes}" data-action="edit" data-id="${e(item.item.id)}" data-occurrence="${e(date)}" aria-label="${e(item.item.title+', '+scheduleLabel(item.item)+', '+groupName(s,item.item.group))}"><strong>${e(item.item.title)}</strong><small>${e(scheduleLabel(item.item))}${days.length===1?' · '+e(groupName(s,item.item.group)):''}</small></button>`;
+ }
+ return `<div class="time-calendar ${days.length>1?'three':'one'}">
+ ${days.length>1?`<div class="time-headers"><span></span>${days.map(d=>`<button data-action="open-day" data-date="${d}" class="${d===selected?'focused':''}">${e(dateLabel(d).split(' de ')[0])}</button>`).join('')}</div>`:''}
+ <div class="time-view" aria-label="Agenda por horário"><div class="time-labels">${clocks.map(m=>`<span>${fromMinutes(m)}</span>`).join('')}</div>
+ ${days.map((d,j)=>`<div class="time-lane ${d===selected?'focused':''}"><div class="hour-slots">${clocks.map(m=>`<button data-action="new-slot" data-date="${d}" data-time="${fromMinutes(m)}" aria-label="${e('Adicionar às '+fromMinutes(m)+', '+long(d))}"><span>+ ${fromMinutes(m)}</span></button>`).join('')}</div>
+ ${spans[j].filter(x=>x.start<end&&x.end>start).map(x=>entry(s,{...x,start:Math.max(start,x.start),end:Math.min(end,x.end)},d)).join('')}</div>`).join('')}</div></div>
+ ${perDay.flat().some(i=>i.time&&(toMinutes(i.time)<start||toMinutes(i.time)>=end))?`<section class="block"><h2>Fora da grade (08h–21h)</h2>${days.map((d,j)=>{const outside=perDay[j].filter(i=>i.time&&(toMinutes(i.time)<start||toMinutes(i.time)>=end));return outside.length?`<div class="quiet">${e(long(d))}</div>${items(s,outside,d,now)}`:'';}).join('')}</section>`:''}`;
+}
+export function calendar(s,selected,month,d,now,mode='month',period=0){
+ const all=entriesFor(s.items,selected), days=mode==='week'?weekDates(selected).slice(period,period+3):[selected];
+ const title=mode==='month'?monthHeading(month):mode==='week'?e(humanDate(days[0],{day:'numeric'}))+' a '+e(humanDate(days.at(-1))):long(selected);
+ const actions=`<div class="calendar-toolbar"><button class="date-jump" data-action="jump-date">${ico('IconeCalPurple21')}<strong>${e(title)}</strong></button><div><button class="text-button" data-action="go-today">Hoje</button><button class="icon-button" data-action="period" data-dir="-1" aria-label="Anterior">${ico('IconeBackPurple20')}</button><button class="icon-button" data-action="period" data-dir="1" aria-label="Próximo">${ico('IconeChevPurple19')}</button></div></div>`;
+ const untimed=all.filter(i=>!i.time);
+ return `${heading('Calendário','Veja seus horários ou planeje um novo dia.',selected)}
+ <div class="view-switch" aria-label="Visão do calendário">${modes.map(([key,text])=>`<button data-action="calendar-mode" data-mode="${key}" aria-pressed="${mode===key}">${text}</button>`).join('')}</div>
+ ${actions}
+ ${mode==='month'?`<section class="calendar-box">${monthCells(s,month,selected,d)}</section><section class="block"><div class="section-head"><h2>${e(long(selected))}</h2><button class="text-button" data-action="open-day" data-date="${selected}">Abrir dia</button></div>${items(s,all,selected,now)||empty('Nada marcado','Use o botão + para planejar este dia.')}</section>`:
+ `${weekStrip(s,selected,mode==='week'?'open-day':'day')}<div class="untimed"><span class="kicker">Sem horário</span><span>${untimed.length?e(untimed.map(i=>i.title).join(' · ')):'Nenhuma tarefa neste dia'}</span></div>${timeGrid(s,days,selected,now)}`}
  <p class="quiet">Os registros do ciclo não aparecem no calendário.</p>`;
+}
+export function dateJump(s,selected,month,d){
+ return `${detail('Escolher data','Calendário','Abra o dia que você quer planejar.')}
+ <section class="calendar-box"><div class="calendar-top"><h2>${e(monthHeading(month))}</h2><div><button class="icon-button" data-action="picker-month" data-dir="-1" aria-label="Mês anterior">${ico('IconeBackPurple20')}</button><button class="icon-button" data-action="picker-month" data-dir="1" aria-label="Próximo mês">${ico('IconeChevPurple19')}</button></div></div>${monthCells(s,month,selected,d,true)}</section>`;
 }
 export function routines(s,d,installed){
  return `${heading('Rotinas','Organize os lembretes por responsabilidade.',d)}
@@ -84,7 +120,7 @@ const select=(name,opts,value)=>`<select name="${name}">${opts.map(([k,t])=>`<op
 const input=(n,t,v,opt='')=>`<input name="${n}" type="${t}" value="${e(v)}" ${opt}>`;
 const field=(t,control)=>`<label class="field"><span>${t}</span>${control}</label>`;
 const error='<p class="form-error" role="alert" hidden></p>';
-const submit=t=>`<button type="submit" class="primary">${t}</button>`;
+const submit=t=>`<button type="submit" class="primary">${e(t)}</button>`;
 export function itemForm(s,i){
  return `${detail(i.id?'Editar atividade':'Nova atividade','Organizador','Escolha o que fazer e quando.')}
  <form id="item-form" class="form" data-id="${e(i.id)}">
@@ -92,7 +128,7 @@ export function itemForm(s,i){
  ${field('Tipo',select('type',Object.entries(TYPES),i.type))}
  ${field('Responsabilidade',select('group',s.groups.map(g=>[g.id,g.name]),i.group))}
  <div id="hair-field" ${i.group==='cuidado'?'':'hidden'}>${field('Etapa do cronograma capilar',select('stage',[['','Nenhuma'],...HAIR.map(x=>[x.id,x.name])],i.stage))}</div>
- <div class="form-two">${field('Data',input('date','date',i.date,'required min="2000-01-01" max="9999-12-31"'))}${field('Horário (opcional)',input('time','time',i.time))}</div>
+ <button class="when-field" type="button" data-action="when">${ico('IconeCalPurple21')}<span><small>Quando</small><strong>${e(long(i.date))}</strong><span>${e(scheduleLabel(i))}</span></span>${ico('IconeChevPurple18')}</button>
  ${field('Repetir',select('repeat',Object.entries(REPEATS),i.repeat))}
  ${info('Lembretes dentro do Ritmo','Veja os avisos em Hoje. Não há notificações com o app fechado.','IconeBellPurple22')}
  ${error}${submit(i.id?'Salvar alterações':'Salvar atividade')}${i.id?btn('Excluir atividade','delete-item','secondary danger',`data-id="${e(i.id)}"`):''}
@@ -115,4 +151,29 @@ export function install(apple){
  return `${detail('Instalar Ritmo','No seu aparelho','Abra o organizador direto pela tela de início.')}
  <div class="install-card"><img src="./assets/app-192.png" alt="" width="64" height="64"><h2>Ritmo</h2><ol>${(apple?['Abra este endereço no Safari.','Toque em Compartilhar.','Escolha Adicionar à Tela de Início.','Se aparecer, ative Abrir como App da Web e toque em Adicionar.']:['Abra o menu do navegador.','Escolha Instalar app ou Adicionar à tela inicial.','Abra o Ritmo pelo ícone para começar.']).map(t=>`<li>${e(t)}</li>`).join('')}</ol></div>
  ${info('Seus dados não sincronizam.','Instale primeiro e use sempre o mesmo ícone e endereço.','IconeLockPurple19')}`;
+}
+export function preferences(s){
+ const p=s.prefs??{name:'',showQuote:true};
+ return `${detail('Configurações','Ritmo / Preferências','Do seu jeito, no seu ritmo.')}
+ <form id="prefs-form" class="form">
+ ${field('Como quer ser chamada?',input('name','text',p.name,'maxlength="36" autocomplete="given-name" placeholder="Seu nome (opcional)"'))}
+ <p class="quiet">A saudação acompanha a hora local do aparelho.</p>
+ <label class="toggle-field"><span><strong>Frase ao abrir</strong><small>Uma mensagem curta, sem interromper.</small></span><input type="checkbox" name="quote" ${p.showQuote?'checked':''}></label>
+ <h2>Prévia da saudação</h2><div class="preview-greetings">${[9,15,20].map(h=>`<p data-greeting-hour="${h}">${e(welcome(new Date(2026,5,16,h),p.name).greeting)}</p>`).join('')}</div>
+ ${error}${submit('Salvar preferências')}</form>`;
+}
+export function whenPicker(s,w,now,showMonth=false,displayMonth=w.date.slice(0,7)){
+ const start=toMinutes(w.time),end=toMinutes(w.endTime),duration=start!==null&&end!==null?end-start:null;
+ const suggestions=freeSuggestions(s.items,w.date,{ignoreId:w.id,duration:duration||30,preferred:w.time,now});
+ return `${detail('Data e horário','Nova atividade','Escolha o dia e ajuste a hora antes de confirmar.')}
+ <div class="section-head"><h2>${e(long(w.date))}</h2><button class="text-button" data-action="toggle-month">${showMonth?'Fechar mês':'Ver mês'}</button></div>
+ ${showMonth?`<section class="calendar-box"><div class="calendar-top"><h2>${e(monthHeading(displayMonth))}</h2><div><button class="icon-button" data-action="picker-month" data-dir="-1" aria-label="Mês anterior">${ico('IconeBackPurple20')}</button><button class="icon-button" data-action="picker-month" data-dir="1" aria-label="Próximo mês">${ico('IconeChevPurple19')}</button></div></div>${monthCells(s,displayMonth,w.date,w.date,true)}</section>`:weekStrip(s,w.date,'pick-day')}
+ <form id="when-form" class="form when-form">
+ <div class="section-head"><div><h2>Início</h2><p class="quiet">Sugestões deste dia</p></div><button class="text-button" type="button" data-action="no-time">Deixar sem horário</button></div>
+ ${suggestions.length?`<div class="options">${suggestions.map(t=>`<button type="button" data-action="quick-time" data-time="${t}" aria-pressed="${t===w.time}">${t}</button>`).join('')}</div>`:'<p class="quiet">Sem sugestões para este dia. Você pode informar a hora.</p>'}
+ ${field('Horário exato de início',input('time','time',w.time))}
+ <h2>Duração</h2><div class="options">${[[30,'30 min'],[60,'1 hora'],[0,'Sem fim']].map(([m,name])=>`<button type="button" data-action="duration" data-value="${m}" aria-pressed="${m===0?duration===null:m===duration}">${name}</button>`).join('')}</div>
+ ${field('Horário de fim (opcional)',input('endTime','time',w.endTime))}
+ ${hasOverlap(s.items,w.date,w)?'<p class="conflict-note">Já tem uma atividade nesse intervalo. Você pode salvar mesmo assim.</p>':''}
+ ${error}${submit('Confirmar · '+scheduleLabel(w))}</form>`;
 }

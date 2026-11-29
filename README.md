@@ -2,8 +2,8 @@
 
 MVP de uso individual, desenhado para iPhone 16 e utilizável no navegador em outras telas. Português do Brasil, sem conta, sem API e sem dependências em tempo de execução.
 
-- **Hoje:** acompanhe atividades e marque cada ocorrência como concluída.
-- **Calendário:** navegue entre meses, escolha um dia e veja as atividades daquele dia.
+- **Hoje:** saudação pela hora local, próximo horário e progresso, com nome e frase de abertura em Configurações.
+- **Calendário:** Dia, Semana (três colunas por vez no celular) e Mês. Toque na grade ou no + e ajuste data, início e duração em **Quando**. Compromissos sobrepostos avisam, mas não bloqueiam o salvamento.
 - **Rotinas:** crie responsabilidades e organize tarefas e lembretes. O cronograma capilar tem etapas de hidratação, nutrição e reconstrução, com horários escolhidos pela pessoa.
 - **Área do ciclo:** registre datas manualmente, exclua registros e escolha um aviso discreto. O histórico não aparece no calendário. Não há previsão de ciclo.
 
@@ -27,6 +27,8 @@ No iPhone, abra o endereço HTTPS **no Safari**. Em **Rotinas → Instalar Ritmo
 ## Dados e lembretes
 
 Os dados ficam em `localStorage` para a origem e o contexto de navegação. Não há dados reais de exemplo, conta, analytics, telemetria ou upload. A área do ciclo fica separada na interface, mas **não é protegida por senha**. Quem tem acesso ao mesmo contexto do navegador pode abrir o app. Limpar o armazenamento local, mudar de domínio ou de navegador pode fazer os dados deixarem de aparecer. Para evitar confusão, instale antes de registrar dados reais e abra sempre pelo mesmo endereço/ícone.
+
+O app rejeita gravações de abas com dados desatualizados; volte para revisar o estado mais recente antes de repetir uma edição. Em navegadores compatíveis, a gravação também é serializada entre abas. Se estiver migrando da versão anterior, feche abas antigas do Ritmo antes de voltar a usar.
 
 O cache do service worker guarda apenas a interface e os arquivos estáticos. Após o primeiro carregamento bem-sucedido, o pacote final pode funcionar offline. Lembretes aparecem **dentro do Ritmo**, inclusive o aviso discreto do ciclo. Não há push, notificação de tela bloqueada, e-mail nem execução agendada com o app fechado.
 

@@ -58,3 +58,42 @@ test('instalação tem instruções específicas para iPhone',()=>{
  assert.match(ui.install(true),/Safari.*Adicionar à Tela de Início/s);
  assert.match(ui.install(false),/Instalar app/);
 });
+
+test('aba antiga não apaga data do ciclo gravada por outra aba',async()=>{
+ const m=memory(),a=openStore(m),b=openStore(m);
+ assert.equal(await a.saveLocked({...a.data,cycle:{dates:['2026-11-10'],reminder:null}}),true);
+ assert.equal(await b.saveLocked({...b.data,items:[sample]}),false);
+ assert.equal(b.lastError,'stale');
+ assert.deepEqual(openStore(m).data.cycle.dates,['2026-11-10']);
+ assert.equal(b.refresh(),true);
+ assert.equal(await b.saveLocked({...b.data,items:[sample]}),true);
+ assert.deepEqual(openStore(m).data.cycle.dates,['2026-11-10']);
+});
+test('Web Locks serializa duas gravações e a segunda recebe conflito',async()=>{
+ let queue=Promise.resolve();const locks={request(_k,_o,fn){const next=queue.then(fn);queue=next;return next;}};
+ const m=memory(),a=openStore(m,locks),b=openStore(m,locks);
+ const results=await Promise.all([a.saveLocked({...a.data,items:[sample]}),b.saveLocked({...b.data,prefs:{name:'Marina',showQuote:false}})]);
+ assert.deepEqual(results,[true,false]);assert.equal(openStore(m).data.items[0].id,'t1');
+});
+test('V1 continua legível e não ganha fim de horário fantasma',()=>{
+ const v1={version:1,items:[sample],groups:[],completed:{},cycle:{dates:['2026-01-30']}};
+ const normalized=normalize(v1);
+ assert.equal(normalized.items[0].endTime,'');assert.deepEqual(normalized.cycle.dates,['2026-01-30']);assert.equal(normalized.prefs.showQuote,true);
+ const timed={...normalized,items:[{...sample,endTime:'20:15'}]};assert.equal(normalize(timed).items[0].endTime,'20:15');
+ assert.equal(normalize({...timed,items:[{...sample,endTime:'18:00'}]}).items[0].endTime,'');
+});
+test('saudação usa hora local e nome, e pode ocultar frase sem ocultar tarefas',()=>{
+ const s=openStore(memory()).data;s.prefs={name:'Marina',showQuote:true};const now=new Date(2026,1,28,18);
+ assert.equal(d.welcome(now,'Marina').greeting,'Boa noite, Marina!');
+ assert.equal(d.welcome(new Date(2026,1,28,12)).greeting,'Boa tarde!');
+ assert.match(ui.today(s,d.keyOf(now),now),/Descansar também é parte/);
+ const without=ui.today(s,d.keyOf(now),now,true);
+ assert.doesNotMatch(without,/Descansar também é parte/);assert.match(without,/Tarefas do dia/);
+});
+test('agenda posiciona colisões lado a lado e sugere horários livres',()=>{
+ const day='2026-11-29',a={...sample,date:day,time:'12:00',endTime:'13:00',repeat:'once'},b={...a,id:'t2',time:'12:30',endTime:'13:15'};
+ assert.deepEqual(d.timeline([a,b]).map(s=>[s.lane,s.lanes]),[[0,2],[1,2]]);
+ assert(d.hasOverlap([a],day,b));assert(!d.hasOverlap([a],day,{...b,time:'13:00',endTime:'14:00'}));
+ assert(!d.freeSuggestions([a],day,{now:new Date(2026,10,28,8),preferred:'12:30'}).includes('12:30'));
+ assert.equal(d.weekDates(day).at(-1),day);
+});
