@@ -129,3 +129,34 @@ test('notas preservam checklist separado e aparecem na busca por acentos ou etiq
  assert.equal(list[0].checks[0].done,true);
  assert.doesNotMatch(noteEditor({...n,body:'</textarea><img src=x>'}),/<img src=x/);
 });
+
+test('notas avulsas, da atividade e de uma ocorrência usam o mesmo caderno',async()=>{
+ const {notesForActivity}=await import('../public/src/note-links.mjs');
+ const {findNotes,activityNotes}=await import('../public/src/notes.mjs');
+ const m=memory(),store=openStore(m);
+ const n=(id,link)=>({id,title:id,body:'',checks:[],link});
+ const link={activityId:'t1'};
+ const original=[n('avulsa'),n('série',{...link,scope:'series'}),n('só-dia',{...link,scope:'day',date:'2026-02-28'})].map((a,j)=>({...a,id:'n-'+j}));
+ assert.ok(store.save({...store.data,items:[sample],notes:original}));
+ const s=openStore(m).data;
+ assert.deepEqual(notesForActivity(s.notes,'t1','2026-02-28').map(n=>n.id),['n-1','n-2']);
+ assert.deepEqual(notesForActivity(s.notes,'t1','2026-03-31').map(n=>n.id),['n-1']);
+ assert.match(activityNotes(s,sample,'2026-02-28'),/Só em/);
+ assert.deepEqual(findNotes(s.notes,{scope:'linked',query:'hidratacao',items:s.items}).map(n=>n.id),['n-1','n-2']);
+ assert.deepEqual(findNotes(s.notes,{scope:'loose'}).map(n=>n.id),['n-0']);
+ assert.ok(store.save({...s,items:[]}));
+ assert.equal(store.data.notes.length,3);
+ assert.ok(store.data.notes.every(n=>n.link===null));
+});
+test('cópias não herdam notas e uma mudança incompatível preserva a nota avulsa',()=>{
+ const store=openStore(memory()),link={activityId:'t1',scope:'day',date:'2026-02-28'};
+ const copied=d.copiesFor(sample,['2026-04-01'],()=> 't2')[0];
+ const note={id:'n-1',title:'Receita',body:'Uma nota',link};
+ assert.ok(store.save({...store.data,items:[sample,copied],notes:[note]}));
+ assert.equal(store.data.notes[0].link.activityId,'t1');
+ assert.ok(store.save({...store.data,items:[{...sample,repeat:'weekly'},copied]}));
+ assert.ok(store.data.notes[0].link); // 28 de fevereiro cai no mesmo dia da semana
+ assert.ok(store.save({...store.data,items:[{...sample,date:'2026-02-01',repeat:'weekly'},copied]}));
+ assert.equal(store.data.notes[0].link,null);
+ assert.equal(store.data.notes[0].body,'Uma nota');
+});

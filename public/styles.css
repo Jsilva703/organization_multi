@@ -42,3 +42,22 @@ nav{grid-template-columns:repeat(4,minmax(0,1fr))}
 .note-form{margin-top:16px}.note-form textarea{width:100%;resize:vertical;border:0;font:inherit;color:var(--ink);line-height:1.5;min-height:115px;background:var(--paper);padding:3px 1px}.note-options,.note-new-check{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.note-favorite{display:flex;align-items:center;gap:5px;padding:0 9px;font-size:.78rem;border-radius:13px;background:var(--lilac);color:var(--purple);font-weight:650}.note-form input[type=checkbox]{accent-color:var(--purple);width:21px;height:21px;flex:none}.note-form .section-head{margin:8px 0 0}.note-checks{display:grid;gap:5px}.note-check{display:flex;justify-content:space-between;align-items:center;padding:1px 4px 1px 9px;background:var(--paper);border-radius:11px;min-height:44px}.note-check label{display:flex;align-items:center;gap:7px;font-size:.86rem;flex:1;min-height:44px;overflow-wrap:anywhere}.note-check button{min-width:44px;font-size:1.24rem}.soft-add{min-height:44px;align-self:stretch;background:var(--lilac);color:var(--purple);border-radius:12px;padding:7px;font-weight:650;font-size:.79rem}.note-new-check label{min-width:0}
 @media(min-width:540px){.note-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .untimed-items{display:flex;align-items:center;flex-wrap:wrap;gap:3px 7px}.untimed-items button{min-height:42px;padding:0 6px;border-radius:7px;background:var(--lilac);color:var(--purple);font-size:.76rem;font-weight:620}.untimed:has(.untimed-items button){align-items:center}
+
+/* One notebook, accessible from its own tab and from an activity. */
+.notes-filters {flex-wrap:wrap}
+.note-link,.note-link-row,.note-scope{display:flex;align-items:center;gap:12px;text-align:left}
+.note-link {padding:12px 14px;border-radius:14px;background:#f2eef9}
+.note-link>span,.note-link-row>span,.note-scope>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.note-link strong,.note-link-row strong,.note-scope strong{display:block;font-size:.94rem}
+.note-link small,.note-link-row small,.note-scope small{display:block;color:#645a72;font-size:.8rem;margin-top:3px}
+.note-link .text-button,.activity-notes .text-button{min-height:44px}
+.activity-notes{padding-block:12px;border-block:1px solid #e5deee}
+.activity-notes h2{font-size:1rem}
+.activity-notes .section-head{flex-wrap:wrap;gap:4px 12px}
+.activity-notes p{margin:.35rem 0}
+.note-link-row{width:100%;min-height:52px;padding:10px 6px;border:0;border-bottom:1px solid #e5deee;background:transparent;color:inherit}
+.note-link-row:hover,.note-link-row:focus-visible{background:#f2eef9}
+.note-link-search{margin-top:16px}
+.note-scope{min-height:56px;padding:10px 14px;border-radius:14px;background:#f2eef9}
+.note-scope input{width:19px;height:19px;accent-color:#6947a0;flex-shrink:0}
+.note-link-label{display:block;color:#553785;font-size:.76rem;overflow-wrap:anywhere}
