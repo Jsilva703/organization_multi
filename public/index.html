@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f8f5ef">
+<meta name="description" content="Ritmo: tarefas, calendário e rotinas sem conta, com dados no seu aparelho.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="./assets/app.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./assets/app-180.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./styles.css">
+<title>Ritmo · Organizador pessoal</title>
+</head>
+<body>
+<a class="skip" href="#conteudo">Ir para o conteúdo</a>
+<div id="storage-alert" role="alert" hidden>O navegador não conseguiu salvar seus dados. Não feche a tela se precisar copiar o que digitou.</div>
+<main id="conteudo" class="shell" tabindex="-1"></main>
+<nav id="navigation" aria-label="Menu principal"></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>Ative o JavaScript para usar o Ritmo.</noscript>
+<script type="module" src="./src/app.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "name": "ritmo-organizador", "private": true, "version": "0.1.0", "type": "module",
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test"
+  }
+}

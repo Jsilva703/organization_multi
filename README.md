@@ -1,0 +1,41 @@
+# Ritmo · Organizador pessoal
+
+MVP de uso individual, desenhado para iPhone 16 e utilizável no navegador em outras telas. Português do Brasil, sem conta, sem API e sem dependências em tempo de execução.
+
+- **Hoje:** acompanhe atividades e marque cada ocorrência como concluída.
+- **Calendário:** navegue entre meses, escolha um dia e veja as atividades daquele dia.
+- **Rotinas:** crie responsabilidades e organize tarefas e lembretes. O cronograma capilar tem etapas de hidratação, nutrição e reconstrução, com horários escolhidos pela pessoa.
+- **Área do ciclo:** registre datas manualmente, exclua registros e escolha um aviso discreto. O histórico não aparece no calendário. Não há previsão de ciclo.
+
+## Executar e testar
+
+Node.js 20 ou superior. Nenhuma variável de ambiente é necessária.
+
+```sh
+npm test
+npm run dev
+```
+
+Acesse http://localhost:4173. Para testar o cache offline, gere o pacote final e sirva `dist/`: `npm run build` e depois `RITMO_SERVE_DIST=1 npm run dev` (sintaxe Bash).
+
+## Publicar na Vercel
+
+Importe este repositório e use a pasta raiz. O `vercel.json` já declara o preset **Other**, o comando `npm run build` e a saída `dist`. Não são necessárias credenciais nem variáveis de ambiente.
+
+No iPhone, abra o endereço HTTPS **no Safari**. Em **Rotinas → Instalar Ritmo**, siga as instruções de **Compartilhar → Adicionar à Tela de Início**. Ative a opção para abrir como app da web, se disponível. Em navegadores que oferecem um instalador, o botão aciona o diálogo do próprio navegador.
+
+## Dados e lembretes
+
+Os dados ficam em `localStorage` para a origem e o contexto de navegação. Não há dados reais de exemplo, conta, analytics, telemetria ou upload. A área do ciclo fica separada na interface, mas **não é protegida por senha**. Quem tem acesso ao mesmo contexto do navegador pode abrir o app. Limpar o armazenamento local, mudar de domínio ou de navegador pode fazer os dados deixarem de aparecer. Para evitar confusão, instale antes de registrar dados reais e abra sempre pelo mesmo endereço/ícone.
+
+O cache do service worker guarda apenas a interface e os arquivos estáticos. Após o primeiro carregamento bem-sucedido, o pacote final pode funcionar offline. Lembretes aparecem **dentro do Ritmo**, inclusive o aviso discreto do ciclo. Não há push, notificação de tela bloqueada, e-mail nem execução agendada com o app fechado.
+
+## Código
+
+- `public/src/domain.mjs`: calendário, recorrência, lembretes e regras de data.
+- `public/src/storage.mjs`: persistência versionada e validação local.
+- `public/src/ui.mjs` e `app.mjs`: telas, navegação e interações.
+- `public/sw.js` e `scripts/build.mjs`: pacote offline com cache versionado.
+- `test/`: calendário, persistência, recorrência e privacidade das vistas.
+
+Fonte Inter distribuída sob a [OFL](public/assets/OFL-Inter.txt).
