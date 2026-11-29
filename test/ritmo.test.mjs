@@ -97,3 +97,35 @@ test('agenda posiciona colisões lado a lado e sugere horários livres',()=>{
  assert(!d.freeSuggestions([a],day,{now:new Date(2026,10,28,8),preferred:'12:30'}).includes('12:30'));
  assert.equal(d.weekDates(day).at(-1),day);
 });
+
+test('dias específicos respeitam o começo e atravessam meses',()=>{
+ const activity={...sample,date:'2026-11-30',repeat:'weekdays',weekdays:[1,3,5]};
+ assert.equal(d.occurs(activity,'2026-11-27'),false);
+ assert.equal(d.occurs(activity,'2026-11-30'),true);
+ assert.equal(d.occurs(activity,'2026-12-01'),false);
+ assert.equal(d.occurs(activity,'2026-12-02'),true);
+ assert.equal(d.occurs(activity,'2026-12-04'),true);
+ assert.equal(d.repeatLabel(activity),'Seg, Qua, Sex');
+ assert.deepEqual(d.normalizeWeekdays([5,1,3,3,'2',7,0]),[1,3,5,0]);
+});
+test('cópias não herdam recorrência nem substituem a atividade original',()=>{
+ const base={...sample,date:'2026-11-30',repeat:'weekdays',weekdays:[1,3,5],endTime:'20:00'};
+ const plan=d.copyPlan(base,['2026-12-03','2026-12-02','2026-12-01','2026-12-03'],[base]);
+ assert.deepEqual(plan,{dates:['2026-12-01','2026-12-03'],skipped:['2026-12-02']});
+ let count=0;const copies=d.copiesFor(base,plan.dates,()=>String(++count));
+ assert.deepEqual(copies.map(i=>[i.id,i.date,i.repeat,i.weekdays,i.endTime]),[['1','2026-12-01','once',[],'20:00'],['2','2026-12-03','once',[],'20:00']]);
+ assert.equal(base.repeat,'weekdays');
+ assert.deepEqual(d.copyPlan(base,plan.dates,[base,...copies]).dates,[]);
+});
+test('notas preservam checklist separado e aparecem na busca por acentos ou etiqueta',async()=>{
+ const {findNotes,noteEditor}=await import('../public/src/notes.mjs');
+ const storage=memory(),a=openStore(storage);
+ const n={id:'a',title:'Manhã',body:'Ideias para o verão',checks:[{id:'c1',text:'Seção de livros',done:true}],tag:'Férias',pinned:true,updatedAt:2};
+ const m={...n,id:'b',title:'Casa',tag:'Compras',pinned:false,updatedAt:3};
+ assert(a.save({...a.data,notes:[n,m]}));
+ const list=openStore(storage).data.notes;
+ assert.deepEqual(findNotes(list,{query:'manha secao',pinned:true}).map(x=>x.id),['a']);
+ assert.deepEqual(findNotes(list,{tag:'Compras'}).map(x=>x.id),['b']);
+ assert.equal(list[0].checks[0].done,true);
+ assert.doesNotMatch(noteEditor({...n,body:'</textarea><img src=x>'}),/<img src=x/);
+});

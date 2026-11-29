@@ -1,6 +1,7 @@
-import {HAIR,TYPES,REPEATS,keyOf,validDate,validTime,entriesFor,isDue,cycleDue,addDays,moveMonth,weekDates,toMinutes,fromMinutes,scheduleLabel,welcome} from './domain.mjs';
+import {HAIR,TYPES,REPEATS,keyOf,validDate,validTime,entriesFor,isDue,cycleDue,addDays,moveMonth,weekDates,toMinutes,fromMinutes,scheduleLabel,welcome,normalizeWeekdays,copyPlan,copiesFor} from './domain.mjs';
 import {openStore,KEY} from './storage.mjs';
 import * as view from './ui.mjs';
+import * as notebook from './notes.mjs';
 
 const root=document.querySelector('main'),navbar=document.querySelector('nav'),toast=document.querySelector('#toast'),storageAlert=document.querySelector('#storage-alert');
 let local;try{local=window.localStorage;}catch{}
@@ -11,9 +12,11 @@ const freshId=()=>crypto.randomUUID();
 const date=()=>keyOf();
 const clone=()=>structuredClone(store.data);
 const value=(fd,n)=>String(fd.get(n)??'');
-const privatePanels=new Set(['item','when','date-jump','prefs','group-form','cycle-date','cycle-reminder']);
+const privatePanels=new Set(['item','when','date-jump','prefs','group-form','cycle-date','cycle-reminder','copy','note']);
 let active='today',panel=null,stack=[],selected=date(),month=selected.slice(0,7),mode='week',period=0;
 let item=null,draftWhen=null,groupId=null,pickerMonth=month,showMonth=false,quoteHiddenOn='',highlight='',pendingInstall=null;
+let copySource=null,copyDates=new Set(),note=null;
+const noteFilters={query:'',tag:'',pinned:false};
 let eventTimer,renderedCue,saving=false,gridScroll=null;
 function notice(message){clearTimeout(eventTimer);toast.textContent=message;eventTimer=setTimeout(()=>{toast.textContent='';},3400);}
 function showStorage(message){storageAlert.textContent=message;storageAlert.hidden=false;}
@@ -53,6 +56,8 @@ function render(focus=false){
  const s=store.data,n=new Date(),d=keyOf(n);
  if(!focus&&gridScroll===null)gridScroll=root.querySelector('.time-view')?.scrollTop??null;
  root.innerHTML=panel==='item'?view.itemForm(s,item):
+  panel==='copy'?view.copyActivity(s,copySource,copyDates,pickerMonth,d):
+  panel==='note'?notebook.noteEditor(note):
   panel==='when'?view.whenPicker(s,draftWhen,n,showMonth,pickerMonth):
   panel==='date-jump'?view.dateJump(s,selected,pickerMonth,d):
   panel==='prefs'?view.preferences(s):
@@ -63,6 +68,7 @@ function render(focus=false){
   panel==='cycle-date'||panel==='cycle-reminder'?view.cycleForm(s,d,panel==='cycle-reminder'):
   panel==='install'?view.install(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)):
   active==='calendar'?view.calendar(s,selected,month,d,n,mode,period):
+  active==='notes'?notebook.notesList(s,noteFilters):
   active==='routines'?view.routines(s,d,isInstalled()):view.today(s,d,n,quoteHiddenOn===d);
  navbar.hidden=privatePanels.has(panel);
  navbar.innerHTML=view.nav(active);
@@ -104,7 +110,7 @@ function openItem(next){
 function captureItem(){
  const f=root.querySelector('#item-form'),fd=new FormData(f);
  const g=value(fd,'group');
- item={...item,title:value(fd,'title'),group:g,type:value(fd,'type'),repeat:value(fd,'repeat'),stage:g==='cuidado'?value(fd,'stage'):''};
+ item={...item,title:value(fd,'title'),group:g,type:value(fd,'type'),repeat:value(fd,'repeat'),weekdays:normalizeWeekdays(fd.getAll('weekday').map(Number)),stage:g==='cuidado'?value(fd,'stage'):''};
 }
 function currentDuration(){
  const start=toMinutes(draftWhen.time),end=toMinutes(draftWhen.endTime);
@@ -134,6 +140,33 @@ function updateWhenSummary(){
  const f=root.querySelector('#when-form');
  if(f)f.querySelector('button[type="submit"]').textContent='Confirmar · '+scheduleLabel(draftWhen);
 }
+function updateNoteDraft(){
+ const f=root.querySelector('#note-form'),fd=new FormData(f),done=new Set(fd.getAll('done'));
+ Object.assign(note,{title:value(fd,'title'),body:value(fd,'body'),tag:value(fd,'tag'),pinned:fd.has('pinned')});
+ note.checks=note.checks.map(c=>({...c,done:done.has(c.id)}));
+ return f.elements.check.value.trim();
+}
+function appendCheck(text){
+ if(!text)return true;
+ if(note.checks.length>=80||text.length>200){error(root.querySelector('#note-form'),'Use até 80 itens e 200 caracteres por item.');return false;}
+ note.checks.push({id:freshId(),text,done:false});return true;
+}
+function addCheck(){
+ const text=updateNoteDraft();
+ if(text&&appendCheck(text)){render();root.querySelector('[name="check"]').focus({preventScroll:true});}
+}
+function refreshNotes(){const out=root.querySelector('#note-results');if(out)out.innerHTML=notebook.noteResults(store.data,noteFilters);}
+function addCopyDate(key){
+ if(!validDate(key))return;
+ if(copyDates.has(key)){copyDates.delete(key);}
+ else{
+  if(!copyPlan(copySource,[key],store.data.items).dates.length){notice('Já existe uma atividade igual nesse dia.');return;}
+  if(copyDates.size>=31){notice('Selecione até 31 datas por vez.');return;}
+  copyDates.add(key);
+ }
+ pickerMonth=key.slice(0,7);render();
+ root.querySelector(`[data-action="copy-day"][aria-pressed][data-date="${key}"]`)?.focus({preventScroll:true});
+}
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();pendingInstall=e;});
 window.addEventListener('appinstalled',()=>{pendingInstall=null;if(panel==='install')close();else if(!privatePanels.has(panel))render();notice('Ritmo instalado');});
 window.addEventListener('storage',e=>{
@@ -153,7 +186,7 @@ document.addEventListener('click',async ev=>{
  const {action,id,date:key,time,group,stage,dir}=el.dataset;
  const s=store.data;
  switch(action){
-  case 'back': if(panel==='item'&&store.lastError==='stale'&&store.refresh())storageAlert.hidden=true;close();break;
+  case 'back': if(privatePanels.has(panel)&&store.lastError==='stale'&&store.refresh())storageAlert.hidden=true;close();break;
   case 'preferences':open('prefs');break;
   case 'hide-quote':quoteHiddenOn=date();try{sessionStorage.setItem('ritmo.hide-quote',quoteHiddenOn);}catch{}render();break;
   case 'open-calendar':mode='day';setDay(date(),false);main('calendar');break;
@@ -189,6 +222,27 @@ document.addEventListener('click',async ev=>{
   case 'hair':case 'cycle':case 'cycle-date':case 'cycle-reminder':open(action);break;
   case 'group':groupId=group;open('group');break;
   case 'new-group':open('group-form');break;
+  case 'copy-activity':{
+   const source=s.items.find(i=>i.id===id);if(!source)break;
+   captureItem();copySource=source;copyDates=new Set();pickerMonth=(selected||source.date).slice(0,7);open('copy');break;
+  }
+  case 'copy-day':addCopyDate(key);break;
+  case 'copy-month':switchPickerMonth(Number(dir));break;
+  case 'new-note':note={title:'',body:'',checks:[],tag:'',pinned:false};open('note');break;
+  case 'open-note':{
+   const current=s.notes.find(x=>x.id===id);if(current){note=structuredClone(current);open('note');}break;
+  }
+  case 'notes-filter':noteFilters.pinned=el.dataset.filter==='pinned';render();break;
+  case 'add-check':addCheck();break;
+  case 'remove-check':{
+   const pending=updateNoteDraft();note.checks=note.checks.filter(c=>c.id!==id);render();
+   root.querySelector('[name="check"]').value=pending;break;
+  }
+  case 'delete-note':{
+   if(!confirm('Excluir esta nota e seu checklist?'))break;
+   const copy=clone();copy.notes=copy.notes.filter(n=>n.id!==note.id);
+   if(await save(copy)){if(!copy.notes.some(n=>n.tag===noteFilters.tag))noteFilters.tag='';close();notice('Nota excluída');}break;
+  }
   case 'clear-reminder':{const copy=clone();copy.cycle.reminder=null;if(await save(copy)){render();notice('Lembrete desativado');}break;}
   case 'delete-cycle':{
    if(!confirm('Apagar este registro do ciclo neste aparelho?'))break;
@@ -200,12 +254,19 @@ document.addEventListener('click',async ev=>{
 });
 root.addEventListener('input',ev=>{
  const el=ev.target;
+ if(el.id==='notes-search'){noteFilters.query=el.value;refreshNotes();}
  if(panel==='prefs'&&el.name==='name'){
   for(const n of root.querySelectorAll('[data-greeting-hour]'))n.textContent=welcome(new Date(2026,5,16,Number(n.dataset.greetingHour)),el.value.trim()).greeting;
  }
 });
 root.addEventListener('change',async ev=>{
  const el=ev.target;
+ if(el.id==='notes-tag'){noteFilters.tag=el.value;refreshNotes();}
+ if(panel==='note'&&el.name==='done'){
+  const list=root.querySelectorAll('[name="done"]');
+  root.querySelector('#note-check-progress').textContent=[...list].filter(i=>i.checked).length+' de '+list.length+' marcados';
+ }
+ if(panel==='item'&&el.name==='repeat')root.querySelector('#repeat-days').hidden=el.value!=='weekdays';
  if(panel==='item'&&el.name==='group')document.querySelector('#hair-field').hidden=el.value!=='cuidado';
  if(panel==='when'&&el.name==='time'){
   applyStart(el.value);root.querySelector('#when-form').elements.endTime.value=draftWhen.endTime;updateWhenSummary();
@@ -221,6 +282,34 @@ root.addEventListener('submit',async ev=>{
  ev.preventDefault();if(saving)return;
  const f=ev.target,fd=new FormData(f),copy=clone();
  const key=value(fd,'date'),time=value(fd,'time');let message;
+ if(f.id==='copy-form'){
+  const plan=copyPlan(copySource,[...copyDates],copy.items);
+  if(!plan.dates.length)return error(f,'Selecione datas em que esta atividade ainda não existe.');
+  if(copy.items.length+plan.dates.length>1000)return error(f,'Você chegou ao limite de 1.000 atividades.');
+  copy.items.push(...copiesFor(copySource,plan.dates,freshId));
+  if(await save(copy,f)){
+   close();
+   notice(plan.dates.length===1?'1 cópia criada':plan.dates.length+' cópias criadas');
+  }
+  return;
+ }
+ if(f.id==='note-form'){
+  const pending=updateNoteDraft();const checks=[...note.checks];
+  if(pending){
+   if(checks.length>=80||pending.length>200)return error(f,'Use até 80 itens e 200 caracteres por item.');
+   checks.push({id:freshId(),text:pending,done:false});
+  }
+  if(!note.title.trim()&&!note.body.trim()&&!checks.length)return error(f,'Escreva um título, uma anotação ou um item.');
+  if(!note.id&&copy.notes.length>=200)return error(f,'Você chegou ao limite de 200 notas.');
+  const data={...note,checks,title:note.title.trim(),tag:note.tag.trim(),id:note.id||freshId(),updatedAt:Date.now()};
+  copy.notes=note.id?copy.notes.map(n=>n.id===note.id?data:n):[data,...copy.notes];
+  if(await save(copy,f)){
+   if(noteFilters.tag&&noteFilters.tag!==data.tag)noteFilters.tag='';
+   if(noteFilters.pinned&&!data.pinned)noteFilters.pinned=false;
+   noteFilters.query='';close();notice('Nota salva');
+  }
+  return;
+ }
  if(f.id==='when-form'){
    readWhen();const {date:key,time:a,endTime:b}=draftWhen;
    if(!validDate(key)||(a&&!validTime(a))||(b&&(!a||!validTime(b)||b<=a)))return error(f,'O fim precisa ser depois do início e no mesmo dia.');
@@ -228,9 +317,11 @@ root.addEventListener('submit',async ev=>{
  }
  if(f.id==='item-form'){
   captureItem();
-  const {id= freshId(),title,date:key,time,endTime,group,repeat,type}={...item,title:item.title.trim()};
+  const {id=freshId(),title,date:key,time,endTime,group,repeat,type}={...item,title:item.title.trim()};
   const updated={...item,id,title};
   if(!title||title.length>100||!validDate(key)||(time&&!validTime(time))||(endTime&&(!time||!validTime(endTime)||endTime<=time))||!Object.hasOwn(REPEATS,repeat)||!Object.hasOwn(TYPES,type)||!copy.groups.some(g=>g.id===group))return error(f,'Confira o título, a data e os demais campos.');
+  if(repeat==='weekdays'&&!updated.weekdays.length)return error(f,'Marque pelo menos um dia da semana.');
+  if(repeat!=='weekdays')updated.weekdays=[];
   const prev=copy.items.find(i=>i.id===id);
   if(!prev&&copy.items.length>=1000)return error(f,'Você chegou ao limite de 1.000 atividades.');
   copy.items=prev?copy.items.map(i=>i.id===id?updated:i):[...copy.items,updated];
@@ -259,6 +350,9 @@ root.addEventListener('submit',async ev=>{
   copy.cycle.reminder={date:key,time};message='Lembrete pessoal salvo';
  }else return;
  if(await save(copy,f)){close();notice(message);}
+});
+root.addEventListener('keydown',ev=>{
+ if(panel==='note'&&ev.target.name==='check'&&ev.key==='Enter'){ev.preventDefault();addCheck();}
 });
 function tick(){
  if(document.hidden||panel||saving||document.activeElement?.matches('button,input,select'))return;

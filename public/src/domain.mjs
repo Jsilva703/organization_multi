@@ -4,7 +4,7 @@ export const DEFAULT_GROUPS = [
 export const HAIR = [
   {id:'hidratacao',name:'Hidratação'}, {id:'nutricao',name:'Nutrição'}, {id:'reconstrucao',name:'Reconstrução'}
 ];
-export const REPEATS = {once:'Não repetir',daily:'Todo dia',weekly:'Toda semana',monthly:'Todo mês'};
+export const REPEATS = {once:'Não repetir',daily:'Todo dia',weekly:'Toda semana',weekdays:'Dias específicos da semana',monthly:'Todo mês'};
 export const TYPES = {task:'Tarefa',reminder:'Lembrete'};
 const pad = n => String(n).padStart(2,'0');
 export const keyOf = (date=new Date()) => [date.getFullYear(),pad(date.getMonth()+1),pad(date.getDate())].join('-');
@@ -26,6 +26,7 @@ export function occurs(item,key) {
   if (item.repeat==='once') return key===item.date;
   if (item.repeat==='daily') return true;
   if (item.repeat==='weekly') return (utcDay(key)-utcDay(item.date))%7===0;
+  if (item.repeat==='weekdays') return normalizeWeekdays(item.weekdays).includes(dateOf(key).getDay());
   if (item.repeat==='monthly') {
     const date=dateOf(key);
     const last=new Date(date.getFullYear(),date.getMonth()+1,0).getDate();
@@ -114,4 +115,25 @@ export function timeline(items){
   ends[lane]=s.end;cluster.push({...s,lane});right=Math.max(right,s.end);
  }
  flush();return result;
+}
+
+export const WEEKDAYS=[[1,'Seg','Segunda-feira'],[2,'Ter','Terça-feira'],[3,'Qua','Quarta-feira'],[4,'Qui','Quinta-feira'],[5,'Sex','Sexta-feira'],[6,'Sáb','Sábado'],[0,'Dom','Domingo']];
+export function normalizeWeekdays(values){
+ const parts=Array.isArray(values)?values.filter(n=>typeof n==='number'&&Number.isInteger(n)): [];
+ return WEEKDAYS.map(([n])=>n).filter(n=>parts.includes(n));
+}
+export function repeatLabel(item){
+ if(item.repeat!=='weekdays')return REPEATS[item.repeat]||REPEATS.once;
+ const days=normalizeWeekdays(item.weekdays);
+ return days.length===7?'Todos os dias':WEEKDAYS.filter(([d])=>days.includes(d)).map(([,short])=>short).join(', ');
+}
+export function copyPlan(item,dates,existing){
+ const requested=[...new Set(dates.filter(validDate))].sort();
+ const matches=(x,d)=>x.title===item.title&&x.group===item.group&&x.type===item.type&&x.stage===item.stage&&
+ x.time===item.time&&(x.endTime||'')===(item.endTime||'')&&occurs(x,d);
+ return {dates:requested.filter(d=>!existing.some(x=>matches(x,d))),
+         skipped:requested.filter(d=>existing.some(x=>matches(x,d)))};
+}
+export function copiesFor(item,dates,makeId){
+ return dates.map(date=>({...item,id:makeId(),date,repeat:'once',weekdays:[]}));
 }

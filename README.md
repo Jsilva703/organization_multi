@@ -41,3 +41,9 @@ O cache do service worker guarda apenas a interface e os arquivos estáticos. Ap
 - `test/`: calendário, persistência, recorrência e privacidade das vistas.
 
 Fonte Inter distribuída sob a [OFL](public/assets/OFL-Inter.txt).
+
+### Dias personalizados, cópias e notas
+
+- Em **Repetir → Dias específicos da semana**, marque os dias. O primeiro dia válido é igual ou posterior à data inicial da atividade.
+- Abra uma atividade salva e escolha **Copiar para outros dias**. Marque até 31 datas: cada cópia é independente, avulsa e começa em aberto. Se a mesma atividade já existir naquela data, ela não é duplicada.
+- Em **Notas**, crie anotações com texto, etiqueta, favorito e checklist. A busca considera todos esses campos. Notas também ficam no armazenamento local do aparelho.
