@@ -47,3 +47,5 @@ Fonte Inter distribuída sob a [OFL](public/assets/OFL-Inter.txt).
 - Em **Repetir → Dias específicos da semana**, marque os dias. O primeiro dia válido é igual ou posterior à data inicial da atividade.
 - Abra uma atividade salva e escolha **Copiar para outros dias**. Marque até 31 datas: cada cópia é independente, avulsa e começa em aberto. Se a mesma atividade já existir naquela data, ela não é duplicada.
 - Em **Notas**, crie anotações com texto, etiqueta, favorito e checklist. A busca considera todos esses campos. Notas também ficam no armazenamento local do aparelho.
+- Uma nota pode ser **avulsa** ou vinculada a qualquer tarefa ou lembrete. Em uma atividade já salva, **Notas desta atividade** lista as notas e permite adicionar outra. Pelo caderno, use **Vincular atividade** para pesquisar por nome.
+- Em atividades recorrentes, você pode anotar para um dia específico ou para a série inteira. As duas entradas abrem a mesma nota. Se excluir a atividade, a nota continua no caderno como avulsa. Cópias de atividades não levam as notas originais.

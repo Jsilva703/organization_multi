@@ -1,3 +1,4 @@
+import {normalizeLink} from './note-links.mjs';
 import {DEFAULT_GROUPS,HAIR,REPEATS,TYPES,validDate,validTime,normalizeWeekdays} from './domain.mjs';
 export const KEY='ritmo.organizador.v1';
 const fresh=()=>({version:1, groups:DEFAULT_GROUPS.map(g=>({...g})), items:[], completed:{},notes:[],prefs:{name:'',showQuote:true},cycle:{dates:[],reminder:null}});
@@ -29,6 +30,7 @@ export function normalize(value){
   const dates=Array.isArray(raw.dates)?[...new Set(raw.dates.filter(validDate))].sort().slice(-300):[];
   const reminder=record(r)&&validDate(r.date)&&validTime(r.time)?{date:r.date,time:r.time}:null;
   const prefs={name:typeof value.prefs?.name==='string'?value.prefs.name.trim().slice(0,36):'',showQuote:value.prefs?.showQuote!==false};
+  const byId=new Map(items.map(i=>[i.id,i]));
   const seenNotes=new Set();
   const notes=[];
   for(const n of Array.isArray(value.notes)?value.notes:[]){
@@ -43,7 +45,7 @@ export function normalize(value){
     });
     const tag=typeof n.tag==='string'?n.tag.trim().slice(0,36):'';
     if(!title&&!body.trim()&&!checks.length)continue;
-    seenNotes.add(n.id);notes.push({id:n.id,title,body,checks,tag,pinned:n.pinned===true,updatedAt:Number.isFinite(n.updatedAt)&&n.updatedAt>=0?n.updatedAt:0});
+    seenNotes.add(n.id);notes.push({id:n.id,title,body,checks,tag,link:normalizeLink(n.link,byId.get(n.link?.activityId)),pinned:n.pinned===true,updatedAt:Number.isFinite(n.updatedAt)&&n.updatedAt>=0?n.updatedAt:0});
   }
   return {version:1,groups,items,completed,notes,prefs,cycle:{dates,reminder}};
 }
