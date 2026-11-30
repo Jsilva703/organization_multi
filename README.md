@@ -59,3 +59,5 @@ Fonte Inter distribuída sob a [OFL](public/assets/OFL-Inter.txt).
 - **Hoje → Fechar o dia** permite decidir o que fica pendente, vai para amanhã ou fica em Em breve. Sair sem salvar não move nada.
 
 As mudanças continuam locais, sem backend, sincronização ou notificações do celular.
+
+O formato local passa para a versão 2 ao abrir o Ritmo atualizado, mantendo a mesma chave e preservando os dados da versão 1. Uma aba antiga não deve gravar sobre os dados migrados. Se a versão antiga estiver aberta, feche-a e reabra o Ritmo sem limpar os dados do navegador. Um rollback para código que só lê a versão 1 não abre dados já migrados.
