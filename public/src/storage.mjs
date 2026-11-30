@@ -1,10 +1,13 @@
+import {BUCKETS,DEFAULT_MODELS} from './organize.mjs';
 import {normalizeLink} from './note-links.mjs';
-import {DEFAULT_GROUPS,HAIR,REPEATS,TYPES,validDate,validTime,normalizeWeekdays} from './domain.mjs';
+import {DEFAULT_GROUPS,HAIR,REPEATS,TYPES,validDate,validTime,normalizeWeekdays,occurs} from './domain.mjs';
 export const KEY='ritmo.organizador.v1';
-const fresh=()=>({version:1, groups:DEFAULT_GROUPS.map(g=>({...g})), items:[], completed:{},notes:[],prefs:{name:'',showQuote:true},cycle:{dates:[],reminder:null}});
+const fresh=()=>({version:1, groups:DEFAULT_GROUPS.map(g=>({...g})), items:[], completed:{},inbox:[],priorities:{},rituals:{},models:DEFAULT_MODELS.map(m=>({...m,steps:[...m.steps]})),reviewed:[],notes:[],prefs:{name:'',showQuote:true},cycle:{dates:[],reminder:null}});
 const record=o=>o&&typeof o==='object'&&!Array.isArray(o);
 const bounded=(x,n)=>typeof x==='string'&&x.trim().length>0&&x.length<=n;
 const idOkay=x=>typeof x==='string'&&/^[a-z0-9-]{1,80}$/i.test(x)&&!['constructor','prototype','__proto__'].includes(x);
+const list=(x,max)=>Array.isArray(x)?x.slice(0,max):[];
+const stepsOf=x=>list(x,20).filter(s=>bounded(s,100)).map(s=>s.trim());
 export function normalize(value){
   if(!record(value)||value.version!==1) throw new Error('Versão inválida');
   const initial=fresh();
@@ -20,7 +23,11 @@ export function normalize(value){
     if(!record(i)||!idOkay(i.id)||ids.has(i.id)||!bounded(i.title,100)||!validDate(i.date)||!(i.time===''||validTime(i.time))||!Object.hasOwn(REPEATS,i.repeat)||!Object.hasOwn(TYPES,i.type))continue;
     ids.add(i.id);
     items.push({id:i.id,title:i.title,date:i.date,time:i.time,endTime:validTime(i.endTime)&&i.time&&i.endTime>i.time?i.endTime:'',repeat:i.repeat,type:i.type,weekdays:i.repeat==='weekdays'?normalizeWeekdays(i.weekdays):[],
-      group:known.has(i.group)?i.group:'pessoal',stage:i.group==='cuidado'&&HAIR.some(s=>s.id===i.stage)?i.stage:''});
+      group:known.has(i.group)?i.group:'pessoal',stage:i.group==='cuidado'&&HAIR.some(s=>s.id===i.stage)?i.stage:'',
+      bucket:i.repeat==='once'&&Object.hasOwn(BUCKETS,i.bucket)?i.bucket:'',
+      skips:i.repeat==='once'?[]:[...new Set(list(i.skips,3650).filter(validDate))],
+      origin:i.repeat==='once'&&idOkay(i.origin?.id)&&i.origin.id!==i.id&&validDate(i.origin.date)?{id:i.origin.id,date:i.origin.date}:null,
+      steps:stepsOf(i.steps)});
   }
   const completed=Object.fromEntries(items.flatMap(i=>{
     const dates=record(value.completed)&&Object.hasOwn(value.completed,i.id)?value.completed[i.id]:null;
@@ -31,6 +38,27 @@ export function normalize(value){
   const reminder=record(r)&&validDate(r.date)&&validTime(r.time)?{date:r.date,time:r.time}:null;
   const prefs={name:typeof value.prefs?.name==='string'?value.prefs.name.trim().slice(0,36):'',showQuote:value.prefs?.showQuote!==false};
   const byId=new Map(items.map(i=>[i.id,i]));
+  for(const i of items)if(i.origin&&byId.get(i.origin.id)?.repeat==='once')i.origin=null;
+  for(const i of items)if(i.origin&&!byId.has(i.origin.id))i.origin=null;
+  const seenCaptures=new Set(),inbox=list(value.inbox,200).flatMap(i=>{
+    if(!record(i)||!idOkay(i.id)||seenCaptures.has(i.id)||!bounded(i.text,100))return [];
+    seenCaptures.add(i.id);return [{id:i.id,text:i.text.trim(),createdAt:Number.isFinite(i.createdAt)?i.createdAt:0}];
+  });
+  const names=new Set(),models=list(value.models??DEFAULT_MODELS,60).flatMap(m=>{
+    if(!record(m)||!idOkay(m.id)||names.has(m.id)||!bounded(m.title,100)||!stepsOf(m.steps).length)return [];
+    names.add(m.id);return [{id:m.id,title:m.title.trim(),steps:stepsOf(m.steps),group:known.has(m.group)?m.group:'pessoal'}];
+  });
+  const priorities=Object.fromEntries(Object.entries(record(value.priorities)?value.priorities:{}).slice(-366).flatMap(([day,ids])=>{
+    if(!validDate(day))return [];const available=[...new Set(list(ids,3))].filter(id=>byId.has(id)&&occurs(byId.get(id),day));
+    return available.length?[[day,available]]:[];
+  }));
+  const rituals=Object.fromEntries(Object.entries(record(value.rituals)?value.rituals:{}).slice(-3650).flatMap(([key,steps])=>{
+    const [id,day,extra]=key.split('@'),item=byId.get(id);
+    if(extra!==undefined||!item?.steps.length||!validDate(day)||!(occurs(item,day)||item.bucket&&item.date===day))return [];
+    const checked=[...new Set(list(steps,20).filter(n=>Number.isInteger(n)&&n>=0&&n<item.steps.length))];
+    return checked.length?[[key,checked]]:[];
+  }));
+  const reviewed=[...new Set((Array.isArray(value.reviewed)?value.reviewed.slice(-366):[]).filter(validDate))];
   const seenNotes=new Set();
   const notes=[];
   for(const n of Array.isArray(value.notes)?value.notes:[]){
@@ -47,7 +75,7 @@ export function normalize(value){
     if(!title&&!body.trim()&&!checks.length)continue;
     seenNotes.add(n.id);notes.push({id:n.id,title,body,checks,tag,link:normalizeLink(n.link,byId.get(n.link?.activityId)),pinned:n.pinned===true,updatedAt:Number.isFinite(n.updatedAt)&&n.updatedAt>=0?n.updatedAt:0});
   }
-  return {version:1,groups,items,completed,notes,prefs,cycle:{dates,reminder}};
+  return {version:1,groups,items,completed,inbox,priorities,rituals,models,reviewed,notes,prefs,cycle:{dates,reminder}};
 }
 export function openStore(storage,locks=globalThis.navigator?.locks) {
   let data=fresh(),readError=false,raw=null,lastError='';
