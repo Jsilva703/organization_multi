@@ -1,15 +1,19 @@
 import {BUCKETS,DEFAULT_MODELS} from './organize.mjs';
 import {normalizeLink} from './note-links.mjs';
 import {DEFAULT_GROUPS,HAIR,REPEATS,TYPES,validDate,validTime,normalizeWeekdays,occurs} from './domain.mjs';
+// Keep the key: the old reader rejects the new schema version and its stale
+// write comparison then prevents it from replacing the stored organizer.
 export const KEY='ritmo.organizador.v1';
-const fresh=()=>({version:1, groups:DEFAULT_GROUPS.map(g=>({...g})), items:[], completed:{},inbox:[],priorities:{},rituals:{},models:DEFAULT_MODELS.map(m=>({...m,steps:[...m.steps]})),reviewed:[],notes:[],prefs:{name:'',showQuote:true},cycle:{dates:[],reminder:null}});
+export const VERSION=2;
+const LEGACY_VERSION=1;
+const fresh=()=>({version:VERSION, groups:DEFAULT_GROUPS.map(g=>({...g})), items:[], completed:{},inbox:[],priorities:{},rituals:{},models:DEFAULT_MODELS.map(m=>({...m,steps:[...m.steps]})),reviewed:[],notes:[],prefs:{name:'',showQuote:true},cycle:{dates:[],reminder:null}});
 const record=o=>o&&typeof o==='object'&&!Array.isArray(o);
 const bounded=(x,n)=>typeof x==='string'&&x.trim().length>0&&x.length<=n;
 const idOkay=x=>typeof x==='string'&&/^[a-z0-9-]{1,80}$/i.test(x)&&!['constructor','prototype','__proto__'].includes(x);
 const list=(x,max)=>Array.isArray(x)?x.slice(0,max):[];
 const stepsOf=x=>list(x,20).filter(s=>bounded(s,100)).map(s=>s.trim());
 export function normalize(value){
-  if(!record(value)||value.version!==1) throw new Error('Versão inválida');
+  if(!record(value)||![LEGACY_VERSION,VERSION].includes(value.version)) throw new Error('Versão inválida');
   const initial=fresh();
   const known=new Set(initial.groups.map(g=>g.id));const groups=[...initial.groups];
   for(const g of Array.isArray(value.groups)?value.groups:[]){
@@ -75,12 +79,13 @@ export function normalize(value){
     if(!title&&!body.trim()&&!checks.length)continue;
     seenNotes.add(n.id);notes.push({id:n.id,title,body,checks,tag,link:normalizeLink(n.link,byId.get(n.link?.activityId)),pinned:n.pinned===true,updatedAt:Number.isFinite(n.updatedAt)&&n.updatedAt>=0?n.updatedAt:0});
   }
-  return {version:1,groups,items,completed,inbox,priorities,rituals,models,reviewed,notes,prefs,cycle:{dates,reminder}};
+  return {version:VERSION,groups,items,completed,inbox,priorities,rituals,models,reviewed,notes,prefs,cycle:{dates,reminder}};
 }
 export function openStore(storage,locks=globalThis.navigator?.locks) {
   let data=fresh(),readError=false,raw=null,lastError='';
   try{raw=storage.getItem(KEY);if(raw!==null)data=normalize(JSON.parse(raw));}
   catch{readError=true;}
+  const withLock=async fn=>locks?await locks.request(KEY,{mode:'exclusive'},fn):fn();
   const api={
     get data(){return data},get readError(){return readError},get lastError(){return lastError},
     refresh(){
@@ -100,9 +105,19 @@ export function openStore(storage,locks=globalThis.navigator?.locks) {
         storage.setItem(KEY,serialized);data=clean;raw=serialized;lastError='';return true;
       }catch{lastError='storage';return false;}
     },
+    async migrateLegacy(){
+      try{
+        return await withLock(()=>{
+          // Re-read inside the lock so opening a tab cannot overwrite a concurrent save.
+          if(!api.refresh())return false;
+          if(raw===null||JSON.parse(raw).version===VERSION)return true;
+          return api.save(data);
+        });
+      }catch{lastError='storage';return false;}
+    },
     async saveLocked(next){
       try{
-        return locks?await locks.request(KEY,{mode:'exclusive'},()=>api.save(next)):api.save(next);
+        return await withLock(()=>api.save(next));
       }catch{lastError='storage';return false;}
     }
   };

@@ -549,7 +549,8 @@ function tick(){
  const n=new Date();if(cue(store.data,n)!==renderedCue)render();
 }
 document.addEventListener('visibilitychange',tick);setInterval(tick,15000);
-if(store.readError)showStorage('O Ritmo não conseguiu abrir seus dados locais. Reabra a aba para tentar novamente.');
+if(store.readError)showStorage('O Ritmo não conseguiu abrir seus dados locais. Feche as outras abas e reabra. Não limpe os dados.');
+else if(!await store.migrateLegacy())showStorage('Não foi possível atualizar a proteção dos dados. Feche as outras abas do Ritmo e tente novamente.');
 try{quoteHiddenOn=sessionStorage.getItem('ritmo.hide-quote')||'';}catch{}
 render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
