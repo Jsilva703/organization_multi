@@ -164,7 +164,7 @@ const blankNote=()=>({title:'',body:'',checks:[],tag:'',pinned:false,link:null})
 let pendingCheck='';
 function beginScope(activity,day,fromItem){
  linkTarget=activity;scopeFromItem=fromItem;
- linkDay=validDate(day)&&occurs(activity,day)?day:activity.date;
+ linkDay=validDate(day)&&occurs(activity,day)?day:'';
  open('note-scope');
 }
 function showNoteCheck(){const input=root.querySelector('#note-form [name="check"]');if(input)input.value=pendingCheck;}
@@ -248,14 +248,14 @@ document.addEventListener('click',async ev=>{
    const source=s.items.find(i=>i.id===item.id);if(!source)break;
    note=blankNote();noteOccurrence=itemOccurrence;pendingCheck='';
    if(source.repeat==='once'){note.link=normalizeLink({activityId:source.id},source);open('note');}
-   else beginScope(source,itemOccurrence||date(),true);
+   else beginScope(source,itemOccurrence,true);
    break;
   }
   case 'link-picker':pendingCheck=updateNoteDraft();linkQuery='';open('link-picker');root.querySelector('#link-search')?.focus();break;
   case 'choose-link':{
    const source=s.items.find(i=>i.id===id);if(!source)break;
    if(source.repeat==='once'){note.link=normalizeLink({activityId:source.id},source);close();showNoteCheck();}
-   else beginScope(source,note.link?.activityId===id&&note.link.date||noteOccurrence||date(),false);
+   else beginScope(source,note.link?.activityId===id&&note.link.date||noteOccurrence,false);
    break;
   }
   case 'unlink':note.link=null;close();showNoteCheck();break;
@@ -292,7 +292,10 @@ root.addEventListener('input',ev=>{
 });
 root.addEventListener('change',async ev=>{
  const el=ev.target;
- if(el.name==='day'&&panel==='note-scope')root.querySelector('[name=scope][value=day]').checked=true;
+ if(el.name==='scope'&&panel==='note-scope'){
+  const field=root.querySelector('#note-scope-day'),day=field.querySelector('input');
+  field.hidden=el.value!=='day';day.disabled=field.hidden;
+ }
  if(el.id==='notes-tag'){noteFilters.tag=el.value;refreshNotes();}
  if(panel==='note'&&el.name==='done'){
   const list=root.querySelectorAll('[name="done"]');
@@ -328,7 +331,7 @@ root.addEventListener('submit',async ev=>{
  if(f.id==='note-scope-form'){
   const scope=value(fd,'scope'),day=value(fd,'day');
   const link=normalizeLink({activityId:linkTarget.id,scope,date:day},linkTarget);
-  if(!link)return error(f,'Escolha um dia em que a atividade se repete.');
+  if(!link)return error(f,'A atividade não acontece nesse dia. Escolha outra data ou use todas as repetições.');
   note.link=link;
   if(scopeFromItem){panel='note';render(true);}
   else{stack.pop();close();showNoteCheck();}

@@ -160,3 +160,14 @@ test('cópias não herdam notas e uma mudança incompatível preserva a nota avu
  assert.equal(store.data.notes[0].link,null);
  assert.equal(store.data.notes[0].body,'Uma nota');
 });
+
+test('editor explica avulsas e só exige data se o vínculo for de um dia',async()=>{
+ const {noteEditor,scopePicker,activityChoices}=await import('../public/src/notes.mjs');
+ const n={title:'',body:'',checks:[],tag:''};
+ assert.match(noteEditor(n),/Não há tarefas ou lembretes neste aparelho/);
+ assert.match(noteEditor(n,{items:[sample]}),/Vincular a uma atividade/);
+ assert.match(scopePicker(sample,'',''),/type="date"[^>]* disabled/);
+ assert.match(scopePicker(sample,'2026-02-28',''),/value="day" checked/);
+ assert.doesNotMatch(scopePicker(sample,'2026-02-28',''),/type="date"[^>]* disabled/);
+ assert.match(activityChoices({items:[sample],groups:[{id:'cuidado',name:'Cuidados'}]},'cuidados'),/Hidratação/);
+});

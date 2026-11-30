@@ -61,3 +61,8 @@ nav{grid-template-columns:repeat(4,minmax(0,1fr))}
 .note-scope{min-height:56px;padding:10px 14px;border-radius:14px;background:#f2eef9}
 .note-scope input{width:19px;height:19px;accent-color:#6947a0;flex-shrink:0}
 .note-link-label{display:block;color:#553785;font-size:.76rem;overflow-wrap:anywhere}
+.note-destination h2{font-size:1rem;margin:0 0 8px}
+.note-destination .note-link{width:100%;min-height:52px;border:1px solid #e3daee;color:#38264b}
+button.note-link:hover,button.note-link:focus-visible{background:#e9e1f3}
+.note-scope-options{display:grid;gap:8px;padding:0;margin:0;border:0;min-width:0}
+#note-scope-day p{margin:.4rem 0 0}

@@ -1,4 +1,4 @@
-import {humanDate,occurs,validDate,TYPES} from './domain.mjs';
+import {humanDate,occurs,validDate,TYPES,repeatLabel} from './domain.mjs';
 import {notesForActivity} from './note-links.mjs';
 import {e} from './ui.mjs';
 const fold=v=>v.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR');
@@ -32,7 +32,7 @@ export function noteResults(s,filters){
   return `<button class="note-card ${n.pinned?'pinned':''}" data-action="open-note" data-id="${e(n.id)}">
    <span class="note-card-top">${n.tag?`<span class="note-tag">${e(n.tag)}</span>`:'<span></span>'}${n.pinned?'<small>Favorita</small>':''}</span>
    <strong>${e(n.title||'Sem título')}</strong>${summary?`<span class="note-summary">${e(summary)}</span>`:''}
-   ${n.link?`<span class="note-link-label">${e(linkLabel(n.link,s.items.find(i=>i.id===n.link.activityId)))}</span>`:''}
+   <span class="note-link-label">${n.link?e(linkLabel(n.link,s.items.find(i=>i.id===n.link.activityId))):'Avulsa'}</span>
    ${n.checks.length?`<small class="note-count">${done} de ${n.checks.length} concluídos</small>`:''}
   </button>`;
  }).join('')}</div>`;
@@ -40,9 +40,12 @@ export function noteResults(s,filters){
 export function noteEditor(n,s={items:[]}){
  const linked=s.items.find(i=>i.id===n.link?.activityId);
  return `<div class="detail-top"><button class="back" data-action="back" aria-label="Voltar">${icon('IconeBackPurple20')}</button></div>
- ${noteTitle(n.id?'Editar nota':'Nova nota','Ritmo / Caderno','Guarde o que não cabe na agenda.')}
+ ${noteTitle(n.id?'Editar nota':'Nova nota','Ritmo / Caderno','Escreva livremente ou associe a nota a uma tarefa ou lembrete.')}
  <form id="note-form" class="form note-form">
- <div class="note-link"><span><strong>${linked?e(linked.title):'Nota avulsa'}</strong><small>${linked?e(linkScope(n.link)):'Sem atividade vinculada'}</small></span><button type="button" class="text-button" data-action="link-picker">${linked?'Alterar':'Vincular atividade'}</button></div>
+ <section class="note-destination" aria-labelledby="note-destination-title">
+ <h2 id="note-destination-title">Onde a nota fica</h2>
+ ${s.items.length?`<button type="button" class="note-link" data-action="link-picker" ${linked?'aria-label="Alterar atividade vinculada"':''}><span><strong>${linked?e(linked.title):'Vincular a uma atividade'}</strong><small>${linked?e(linkScope(n.link)):'Opcional · sem vínculo, fica só em Notas'}</small></span>${icon('IconeChevPurple18')}</button>`:'<div class="note-link"><span><strong>Nota avulsa</strong><small>Não há tarefas ou lembretes neste aparelho. Salve a nota e vincule depois de criar uma atividade.</small></span></div>'}
+ </section>
  <label class="field"><span>Título</span><input name="title" maxlength="100" value="${e(n.title)}" placeholder="Ex.: Ideias da semana"></label>
  <label class="field"><span>Anotação</span><textarea name="body" rows="6" maxlength="8000" placeholder="Escreva aqui…">${e(n.body)}</textarea></label>
  <div class="note-options"><label class="field"><span>Etiqueta (opcional)</span><input name="tag" maxlength="36" value="${e(n.tag)}" placeholder="Ex.: Casa"></label><label class="note-favorite"><input type="checkbox" name="pinned" ${n.pinned?'checked':''}> Favorita</label></div>
@@ -58,7 +61,7 @@ export function noteEditor(n,s={items:[]}){
  </form>`;
 }
 
-const linkScope=link=>link.scope==='day'?'Só em '+humanDate(link.date):link.scope==='series'?'Série inteira':'Atividade';
+const linkScope=link=>link.scope==='day'?'Só em '+humanDate(link.date,{day:'numeric',month:'long',year:'numeric'}):link.scope==='series'?'Série inteira':'Atividade';
 const linkLabel=(link,activity)=>[activity?.title,linkScope(link)].filter(Boolean).join(' · ');
 export function activityNotes(s,item,occurrence) {
  const notes=notesForActivity(s.notes,item.id,occurrence);
@@ -69,24 +72,28 @@ export function activityNotes(s,item,occurrence) {
 }
 export function activityChoices(s,query,current){
  const q=fold(query.trim());
- const matches=s.items.filter(i=>fold(i.title).includes(q));
- return matches.length?matches.map(i=>`<button class="note-link-row" type="button" data-action="choose-link" data-id="${e(i.id)}"><span><strong>${e(i.title)}</strong><small>${e(TYPES[i.type])} · ${e(s.groups.find(g=>g.id===i.group)?.name)}${i.repeat==='once'?' · '+e(humanDate(i.date)):''}${current===i.id?' · Vinculada':''}</small></span>${icon('IconeChevPurple18')}</button>`).join(''):`<p class="quiet">${s.items.length?'Nenhuma atividade encontrada.':'Crie uma atividade na agenda para poder vincular.'}</p>`;
+ const groups=new Map(s.groups.map(g=>[g.id,g.name]));
+ const matches=s.items.filter(i=>fold([i.title,groups.get(i.group),TYPES[i.type]].join(' ')).includes(q))
+ .sort((a,b)=>Number(b.id===current)-Number(a.id===current)||b.date.localeCompare(a.date)||a.title.localeCompare(b.title,'pt-BR'));
+ return matches.length?matches.map(i=>`<button class="note-link-row" type="button" data-action="choose-link" data-id="${e(i.id)}"><span><strong>${e(i.title)}</strong><small>${e(TYPES[i.type])} · ${e(groups.get(i.group))} · ${i.repeat==='once'?e(humanDate(i.date,{day:'numeric',month:'short',year:'numeric'})):e(repeatLabel(i))}${current===i.id?' · Vinculada':''}</small></span>${icon('IconeChevPurple18')}</button>`).join(''):`<p class="quiet">${s.items.length?'Nenhuma atividade encontrada.':'Crie uma atividade na agenda para poder vincular.'}</p>`;
 }
 export function linkPicker(s,n,query){
  return `<div class="detail-top"><button class="back" data-action="back" aria-label="Voltar">${icon('IconeBackPurple20')}</button></div>
- ${noteTitle('Vincular atividade','Ritmo / Caderno','Escolha onde esta nota também vai aparecer.')}
+ ${noteTitle('Vincular atividade','Ritmo / Caderno','Toque na tarefa ou lembrete que deve mostrar esta nota.')}
  <label class="field note-link-search"><span>Buscar atividade</span><input id="link-search" type="search" value="${e(query)}" placeholder="Ex.: Hidratação"></label>
  ${n.link?`<button class="text-button" data-action="unlink">Transformar em nota avulsa</button>`:''}
- <section id="link-results" aria-label="Atividades encontradas">${activityChoices(s,query,n.link?.activityId)}</section>`;
+ <section id="link-results" aria-label="Atividades encontradas" aria-live="polite">${activityChoices(s,query,n.link?.activityId)}</section>`;
 }
 export function scopePicker(i,day,current){
- const valid=validDate(day)&&occurs(i,day);
+ const isDay=current==='day'||(!current&&validDate(day)&&occurs(i,day));
  return `<div class="detail-top"><button class="back" data-action="back" aria-label="Voltar">${icon('IconeBackPurple20')}</button></div>
  ${noteTitle('Onde a nota aparece?','Ritmo / Atividade recorrente',i.title)}
  <form id="note-scope-form" class="form">
- <label class="note-scope"><input type="radio" name="scope" value="day" ${current!=='series'&&valid?'checked':''}><span><strong>Só neste dia</strong><small>A nota fica junto desta ocorrência.</small></span></label>
- <label class="field"><span>Dia da atividade</span><input name="day" type="date" value="${e(day)}" min="${e(i.date)}"></label>
- <label class="note-scope"><input type="radio" name="scope" value="series" ${current==='series'||!valid?'checked':''}><span><strong>Na série inteira</strong><small>A mesma nota aparece em todas as repetições.</small></span></label>
+ <fieldset class="note-scope-options"><legend class="sr-only">Escolha em quais dias a nota aparece</legend>
+ <label class="note-scope"><input type="radio" name="scope" value="series" ${isDay?'':'checked'}><span><strong>Em todas as repetições</strong><small>A mesma nota aparece sempre que a atividade acontece.</small></span></label>
+ <label class="note-scope"><input type="radio" name="scope" value="day" ${isDay?'checked':''}><span><strong>Só em um dia</strong><small>Escolha a data da atividade.</small></span></label>
+ </fieldset>
+ <div id="note-scope-day" ${isDay?'':'hidden'}><label class="field"><span>Dia em que a atividade acontece</span><input name="day" type="date" value="${e(day)}" min="${e(i.date)}" required ${isDay?'':'disabled'}></label><p class="quiet">${e(repeatLabel(i))}</p></div>
  <p class="form-error" role="alert" hidden></p>
- <button class="primary" type="submit">Confirmar vínculo</button></form>`;
+ <button class="primary" type="submit">Usar esta atividade</button></form>`;
 }
