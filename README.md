@@ -49,3 +49,13 @@ Fonte Inter distribuída sob a [OFL](public/assets/OFL-Inter.txt).
 - Em **Notas**, crie anotações com texto, etiqueta, favorito e checklist. A busca considera todos esses campos. Notas também ficam no armazenamento local do aparelho.
 - Uma nota pode ser **avulsa** ou vinculada a qualquer tarefa ou lembrete. Em uma atividade já salva, **Notas desta atividade** lista as notas e permite adicionar outra. Pelo caderno, use **Vincular atividade** para pesquisar por nome.
 - Em atividades recorrentes, você pode anotar para um dia específico ou para a série inteira. As duas entradas abrem a mesma nota. Se excluir a atividade, a nota continua no caderno como avulsa. Cópias de atividades não levam as notas originais.
+
+### Organização do dia e da semana
+
+- Em **Hoje**, escolha até três prioridades. **Ficou pendente** mostra tarefas avulsas atrasadas e a ocorrência passada mais recente de cada rotina (janela de 30 dias). Reagendar uma ocorrência não mexe nas próximas repetições nem descarta suas notas.
+- Abra **Caixa de entrada** em Hoje e capture algo sem horário. Ao organizar, transforme em tarefa, compromisso (com horário) ou nota. Tarefas podem ficar em **Em breve** ou **Algum dia** sem ocupar o calendário nem aparecer como atraso.
+- Em **Calendário → Planejar semana**, compare a quantidade de atividades nos sete dias e encaixe uma pendência no dia selecionado. Reagendamentos preservam o horário e avisam sobre sobreposições.
+- Em **Rotinas → Modelos de rotina**, crie ou reutilize um modelo e personalize a atividade antes de salvar. Um ritual é uma atividade com passos; cada ocorrência tem seu próprio progresso.
+- **Hoje → Fechar o dia** permite decidir o que fica pendente, vai para amanhã ou fica em Em breve. Sair sem salvar não move nada.
+
+As mudanças continuam locais, sem backend, sincronização ou notificações do celular.

@@ -5,7 +5,7 @@ export const HAIR = [
   {id:'hidratacao',name:'Hidratação'}, {id:'nutricao',name:'Nutrição'}, {id:'reconstrucao',name:'Reconstrução'}
 ];
 export const REPEATS = {once:'Não repetir',daily:'Todo dia',weekly:'Toda semana',weekdays:'Dias específicos da semana',monthly:'Todo mês'};
-export const TYPES = {task:'Tarefa',reminder:'Lembrete'};
+export const TYPES = {task:'Tarefa',reminder:'Lembrete',appointment:'Compromisso',ritual:'Ritual'};
 const pad = n => String(n).padStart(2,'0');
 export const keyOf = (date=new Date()) => [date.getFullYear(),pad(date.getMonth()+1),pad(date.getDate())].join('-');
 export const dateOf = key => {
@@ -22,7 +22,7 @@ const utcDay = key => {
   const [y,m,d]=key.split('-').map(Number); return Date.UTC(y,m-1,d)/86400000;
 };
 export function occurs(item,key) {
-  if (key<item.date) return false;
+  if (item.bucket || key<item.date || item.skips?.includes(key)) return false;
   if (item.repeat==='once') return key===item.date;
   if (item.repeat==='daily') return true;
   if (item.repeat==='weekly') return (utcDay(key)-utcDay(item.date))%7===0;
@@ -53,11 +53,11 @@ export function nextHair(items,completions,today) {
     const item=entriesFor(hair,date).find(x=>!(completions[x.id]||[]).includes(date));
     if(item)return {...item,occurrence:date};
   }
-  return hair.filter(x=>x.date>addDays(today,60)).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time))[0]
+  return hair.filter(x=>!x.bucket&&x.date>addDays(today,60)).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time))[0]
     ? futureHair(hair,today):null;
 }
 function futureHair(items,today){
-  const item=items.filter(x=>x.date>addDays(today,60)).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time))[0];
+  const item=items.filter(x=>!x.bucket&&x.date>addDays(today,60)).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time))[0];
   return {...item,occurrence:item.date};
 }
 export function isDue(date,time,now=new Date()){
@@ -135,5 +135,5 @@ export function copyPlan(item,dates,existing){
          skipped:requested.filter(d=>existing.some(x=>matches(x,d)))};
 }
 export function copiesFor(item,dates,makeId){
- return dates.map(date=>({...item,id:makeId(),date,repeat:'once',weekdays:[]}));
+ return dates.map(date=>({...item,id:makeId(),date,repeat:'once',weekdays:[],skips:[],origin:null,bucket:''}));
 }

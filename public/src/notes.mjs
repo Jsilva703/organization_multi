@@ -64,7 +64,7 @@ export function noteEditor(n,s={items:[]}){
 const linkScope=link=>link.scope==='day'?'Só em '+humanDate(link.date,{day:'numeric',month:'long',year:'numeric'}):link.scope==='series'?'Série inteira':'Atividade';
 const linkLabel=(link,activity)=>[activity?.title,linkScope(link)].filter(Boolean).join(' · ');
 export function activityNotes(s,item,occurrence) {
- const notes=notesForActivity(s.notes,item.id,occurrence);
+ const notes=notesForActivity(s.notes,item.id,occurrence).concat(item.origin?s.notes.filter(n=>n.link?.scope==='series'&&n.link.activityId===item.origin.id):[]);
  return `<section class="activity-notes" aria-label="Notas desta atividade"><div class="section-head"><h2>Notas desta atividade</h2>
  <button type="button" class="text-button" data-action="activity-note">+ Adicionar nota</button></div>
  ${occurrence&&item.repeat!=='once'?`<small class="quiet">Notas da série e de ${e(humanDate(occurrence))}</small>`:''}
@@ -75,7 +75,7 @@ export function activityChoices(s,query,current){
  const groups=new Map(s.groups.map(g=>[g.id,g.name]));
  const matches=s.items.filter(i=>fold([i.title,groups.get(i.group),TYPES[i.type]].join(' ')).includes(q))
  .sort((a,b)=>Number(b.id===current)-Number(a.id===current)||b.date.localeCompare(a.date)||a.title.localeCompare(b.title,'pt-BR'));
- return matches.length?matches.map(i=>`<button class="note-link-row" type="button" data-action="choose-link" data-id="${e(i.id)}"><span><strong>${e(i.title)}</strong><small>${e(TYPES[i.type])} · ${e(groups.get(i.group))} · ${i.repeat==='once'?e(humanDate(i.date,{day:'numeric',month:'short',year:'numeric'})):e(repeatLabel(i))}${current===i.id?' · Vinculada':''}</small></span>${icon('IconeChevPurple18')}</button>`).join(''):`<p class="quiet">${s.items.length?'Nenhuma atividade encontrada.':'Crie uma atividade na agenda para poder vincular.'}</p>`;
+ return matches.length?matches.map(i=>`<button class="note-link-row" type="button" data-action="choose-link" data-id="${e(i.id)}"><span><strong>${e(i.title)}</strong><small>${e(TYPES[i.type])} · ${e(groups.get(i.group))} · ${i.bucket?'Sem data':i.repeat==='once'?e(humanDate(i.date,{day:'numeric',month:'short',year:'numeric'})):e(repeatLabel(i))}${current===i.id?' · Vinculada':''}</small></span>${icon('IconeChevPurple18')}</button>`).join(''):`<p class="quiet">${s.items.length?'Nenhuma atividade encontrada.':'Crie uma atividade na agenda para poder vincular.'}</p>`;
 }
 export function linkPicker(s,n,query){
  return `<div class="detail-top"><button class="back" data-action="back" aria-label="Voltar">${icon('IconeBackPurple20')}</button></div>

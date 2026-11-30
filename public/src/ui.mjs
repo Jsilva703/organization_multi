@@ -16,19 +16,21 @@ const empty=(t,n)=>`<div class="empty"><strong>${e(t)}</strong><p>${e(n)}</p></d
 const route=(t,n,i,color,a,g='')=>`<button class="route" data-action="${a}" data-group="${e(g)}"><span class="route-mark ${color}">${ico(i)}</span><span class="route-text"><strong>${e(t)}</strong><small>${e(n)}</small></span>${ico('IconeChevPurple18')}</button>`;
 function items(s,all,d,now){
  return all.length?`<ul class="items">${all.map(i=>{
- const checked=done(s,i,d);
+ const checked=done(s,i,d),action=i.steps?.length?'open-ritual':'edit';
  const meta=[i.time?scheduleLabel(i):'',groupName(s,i.group),i.type==='reminder'?(isDue(d,i.time,now)&&!checked?'Lembrete pendente':'Lembrete'):''].filter(Boolean).join(' · ');
- return `<li class="item ${checked?'done':''}"><label class="task-check"><input type="checkbox" data-action="toggle" data-id="${e(i.id)}" data-date="${d}" aria-label="${e(i.title)}" ${checked?'checked':''}><span aria-hidden="true">${ico('IconeCheckGreen17')}</span></label><button class="item-text" data-action="edit" data-id="${e(i.id)}" data-occurrence="${e(d)}"><strong>${e(i.title)}</strong><small>${e(meta)}</small></button></li>`;
+ return `<li class="item ${checked?'done':''}"><label class="task-check"><input type="checkbox" data-action="toggle" data-id="${e(i.id)}" data-date="${d}" aria-label="${e(i.title)}" ${checked?'checked':''}><span aria-hidden="true">${ico('IconeCheckGreen17')}</span></label><button class="item-text" data-action="${action}" data-id="${e(i.id)}" data-occurrence="${e(d)}"><strong>${e(i.title)}</strong><small>${e(meta)}</small></button></li>`;
  }).join('')}</ul>`:'';
 }
-export function today(s,d,now,hideQuote=false){
+export function today(s,d,now,hideQuote=false,focusSection="",toolsSection=""){
  const all=entriesFor(s.items,d), completed=all.filter(i=>done(s,i,d)).length, next=nextHair(s.items,s.completed,d), imminent=nextTimed(s.items,s.completed,d,now);
  const words=welcome(now,s.prefs?.name);
  return `<header class="screen-head welcome-head"><div class="kicker">Ritmo / Hoje</div><button class="soft-icon" data-action="preferences" aria-label="Configurações">${ico('Settings')}</button><h1>${e(words.greeting)}</h1><p>${e(long(d))}</p></header>
  ${s.prefs?.showQuote!==false&&!hideQuote?`<section class="welcome-quote ${words.period}"><div class="kicker">No seu ritmo</div><p>${e(words.quote)}</p>${ico('IlustracaoRitmoEmOrbita')}<button class="quote-close" data-action="hide-quote" aria-label="Ocultar frase por hoje">${ico('Dismiss')}</button></section>`:''}
- ${imminent?`<button class="route next-time" data-action="edit" data-id="${e(imminent.id)}" data-occurrence="${e(d)}"><span class="route-mark lime">${ico('Clock')}</span><span class="route-text"><span class="kicker">Próximo horário</span><strong>${e(imminent.title)}</strong><small>${e(scheduleLabel(imminent)+' · '+groupName(s,imminent.group))}</small></span>${ico('IconeChevPurple18')}</button>`:`<div class="route next-time"><span class="route-mark lime">${ico('Clock')}</span><span class="route-text"><span class="kicker">Agenda de hoje</span><strong>${all.length?'Sem mais horários hoje':'Nenhum horário marcado'}</strong><small>Planeje quando quiser.</small></span></div>`}
+ ${imminent?`<button class="route next-time" data-action="${imminent.steps?.length?'open-ritual':'edit'}" data-id="${e(imminent.id)}" data-occurrence="${e(d)}"><span class="route-mark lime">${ico('Clock')}</span><span class="route-text"><span class="kicker">Próximo horário</span><strong>${e(imminent.title)}</strong><small>${e(scheduleLabel(imminent)+' · '+groupName(s,imminent.group))}</small></span>${ico('IconeChevPurple18')}</button>`:`<div class="route next-time"><span class="route-mark lime">${ico('Clock')}</span><span class="route-text"><span class="kicker">Agenda de hoje</span><strong>${all.length?'Sem mais horários hoje':'Nenhum horário marcado'}</strong><small>Planeje quando quiser.</small></span></div>`}
  ${cycleDue(s.cycle,now)?`<button class="personal-alert" data-action="cycle">${ico('IconeBellPurple22')} Ver seu lembrete pessoal ${ico('IconeChevPurple18')}</button>`:''}
+ ${focusSection}
  <section class="block"><div class="section-head"><div><h2>Tarefas do dia</h2><div class="day-progress"><span>${completed} de ${all.length} concluídas</span><progress value="${completed}" max="${all.length||1}" aria-label="Progresso do dia"></progress></div></div>${createButton(d)}</div>${items(s,all,d,now)||empty('Seu dia começa aqui','Adicione uma tarefa ou um lembrete com o botão +.')}</section>
+ ${toolsSection}
  <section class="block"><button class="secondary" data-action="open-calendar">Ver agenda de hoje</button><div class="tinted today-routine">${route('Cronograma capilar',next?`${stamp(next.occurrence,next.time,d)} · ${HAIR.find(x=>x.id===next.stage).name}`:'Escolha uma etapa para começar','IconeSparkPurple20','paper','hair')}</div></section>`;
 }
 const createButton=d=>`<button class="plus" data-action="new" data-date="${e(d)}" aria-label="Nova atividade">${ico('IconePlusPaper24')}</button>`;
@@ -53,7 +55,7 @@ function timeGrid(s,days,selected,now){
  const spans=perDay.map(timeline);
  const clocks=Array.from({length:(end-start)/60},(_,i)=>start+i*60);
  function entry(s,item,date){
- return `<button class="event-block ${shade(item.item.group)}" type="button" data-event="true" data-start="${item.start}" data-end="${item.end}" data-lane="${item.lane}" data-lanes="${item.lanes}" data-action="edit" data-id="${e(item.item.id)}" data-occurrence="${e(date)}" aria-label="${e(item.item.title+', '+scheduleLabel(item.item)+', '+groupName(s,item.item.group))}"><strong>${e(item.item.title)}</strong><small>${e(scheduleLabel(item.item))}${days.length===1?' · '+e(groupName(s,item.item.group)):''}</small></button>`;
+ return `<button class="event-block ${shade(item.item.group)}" type="button" data-event="true" data-start="${item.start}" data-end="${item.end}" data-lane="${item.lane}" data-lanes="${item.lanes}" data-action="${item.item.steps?.length?'open-ritual':'edit'}" data-id="${e(item.item.id)}" data-occurrence="${e(date)}" aria-label="${e(item.item.title+', '+scheduleLabel(item.item)+', '+groupName(s,item.item.group))}"><strong>${e(item.item.title)}</strong><small>${e(scheduleLabel(item.item))}${days.length===1?' · '+e(groupName(s,item.item.group)):''}</small></button>`;
  }
  return `<div class="time-calendar ${days.length>1?'three':'one'}">
  ${days.length>1?`<div class="time-headers"><span></span>${days.map(d=>`<button data-action="open-day" data-date="${d}" class="${d===selected?'focused':''}">${e(dateLabel(d).split(' de ')[0])}</button>`).join('')}</div>`:''}
@@ -68,10 +70,11 @@ export function calendar(s,selected,month,d,now,mode='month',period=0){
  const actions=`<div class="calendar-toolbar"><button class="date-jump" data-action="jump-date">${ico('IconeCalPurple21')}<strong>${e(title)}</strong></button><div><button class="text-button" data-action="go-today">Hoje</button><button class="icon-button" data-action="period" data-dir="-1" aria-label="Anterior">${ico('IconeBackPurple20')}</button><button class="icon-button" data-action="period" data-dir="1" aria-label="Próximo">${ico('IconeChevPurple19')}</button></div></div>`;
  const untimed=all.filter(i=>!i.time);
  return `${heading('Calendário','Veja seus horários ou planeje um novo dia.',selected)}
+ <button class="secondary org-entry" data-action="open-plan">Planejar semana</button>
  <div class="view-switch" aria-label="Visão do calendário">${modes.map(([key,text])=>`<button data-action="calendar-mode" data-mode="${key}" aria-pressed="${mode===key}">${text}</button>`).join('')}</div>
  ${actions}
  ${mode==='month'?`<section class="calendar-box">${monthCells(s,month,selected,d)}</section><section class="block"><div class="section-head"><h2>${e(long(selected))}</h2><button class="text-button" data-action="open-day" data-date="${selected}">Abrir dia</button></div>${items(s,all,selected,now)||empty('Nada marcado','Use o botão + para planejar este dia.')}</section>`:
- `${weekStrip(s,selected,mode==='week'?'open-day':'day')}<div class="untimed"><span class="kicker">Sem horário</span><div class="untimed-items">${untimed.length?untimed.map(i=>`<button type="button" data-action="edit" data-id="${e(i.id)}" data-occurrence="${e(selected)}">${e(i.title)}</button>`).join(''):'Nenhuma tarefa neste dia'}</div></div>${timeGrid(s,days,selected,now)}`}
+ `${weekStrip(s,selected,mode==='week'?'open-day':'day')}<div class="untimed"><span class="kicker">Sem horário</span><div class="untimed-items">${untimed.length?untimed.map(i=>`<button type="button" data-action="${i.steps?.length?'open-ritual':'edit'}" data-id="${e(i.id)}" data-occurrence="${e(selected)}">${e(i.title)}</button>`).join(''):'Nenhuma tarefa neste dia'}</div></div>${timeGrid(s,days,selected,now)}`}
  <p class="quiet">Os registros do ciclo não aparecem no calendário.</p>`;
 }
 export function dateJump(s,selected,month,d){
@@ -80,8 +83,9 @@ export function dateJump(s,selected,month,d){
 }
 export function routines(s,d,installed){
  return `${heading('Rotinas','Organize os lembretes por responsabilidade.',d)}
+ ${route('Modelos de rotina','Crie ou reutilize uma rotina com checklist','IconeRepeatPurple21','lilac','open-models')}
  ${s.groups.map(g=>{
- const count=s.items.filter(i=>i.group===g.id&&!i.stage).length;
+ const count=s.items.filter(i=>i.group===g.id&&!i.stage&&!i.bucket).length;
  return `<section class="routine-group"><h2 class="kicker">${e(g.name)}</h2>
  ${g.id==='cuidado'?route('Cronograma capilar','Hidratação, nutrição e reconstrução','IconeSparkPurple20','lilac','hair'):''}
  ${route(g.id==='casa'?'Rotina da casa':g.id==='cuidado'?'Outros cuidados':g.name,count?`${count} ${count===1?'atividade':'atividades'}`:'Ainda sem atividades','IconeHomePurple20',g.id==='casa'?'lime':'lilac','group',g.id)}</section>`;
@@ -92,7 +96,7 @@ export function routines(s,d,installed){
  ${!installed?btn('Instalar Ritmo','install','secondary install-button'):''}`;
 }
 export function group(s,id,d){
- const all=s.items.filter(i=>i.group===id&&!i.stage).sort((a,b)=>a.date.localeCompare(b.date));
+ const all=s.items.filter(i=>i.group===id&&!i.stage&&!i.bucket).sort((a,b)=>a.date.localeCompare(b.date));
  return `${detail(groupName(s,id),'Responsabilidade','Tarefas e lembretes desta área.')}
  ${all.length?`<ul class="items">${all.map(i=>`<li><button class="summary-row" data-action="edit" data-id="${e(i.id)}"><span><strong>${e(i.title)}</strong><small>${e(stamp(i.date,i.time,d))} · ${e(repeatLabel(i))}</small></span>${ico('IconeChevPurple19')}</button></li>`).join('')}</ul>`:empty('Ainda sem atividades','Crie a primeira atividade desta responsabilidade.')}
  ${btn('Adicionar tarefa ou lembrete','new','primary',`data-group="${e(id)}" data-date="${d}"`)}`;
@@ -127,9 +131,10 @@ export function itemForm(s,i,notesSection=''){
  <form id="item-form" class="form" data-id="${e(i.id)}">
  ${field('O que lembrar?',input('title','text',i.title,'placeholder="Ex.: Hidratação capilar" maxlength="100" required'))}
  ${field('Tipo',select('type',Object.entries(TYPES),i.type))}
+ <div id="ritual-fields" ${i.type==='ritual'?'':'hidden'}><label class="field"><span>Checklist do ritual · um passo por linha</span><textarea name="steps" rows="5" maxlength="2020" placeholder="Ex.: Separar os produtos">${e((i.steps??[]).join('\n'))}</textarea></label></div>
  ${field('Responsabilidade',select('group',s.groups.map(g=>[g.id,g.name]),i.group))}
  <div id="hair-field" ${i.group==='cuidado'?'':'hidden'}>${field('Etapa do cronograma capilar',select('stage',[['','Nenhuma'],...HAIR.map(x=>[x.id,x.name])],i.stage))}</div>
- <button class="when-field" type="button" data-action="when">${ico('IconeCalPurple21')}<span><small>Quando</small><strong>${e(long(i.date))}</strong><span>${e(scheduleLabel(i))}</span></span>${ico('IconeChevPurple18')}</button>
+ <button class="when-field" type="button" data-action="when">${ico('IconeCalPurple21')}<span><small>Quando</small><strong>${i.bucket?'Sem data':e(long(i.date))}</strong><span>${i.bucket?'Escolher data':e(scheduleLabel(i))}</span></span>${ico('IconeChevPurple18')}</button>
  ${field('Repetir',select('repeat',Object.entries(REPEATS),i.repeat))}
  <fieldset id="repeat-days" class="repeat-days" ${i.repeat==='weekdays'?'':'hidden'}><legend>Em quais dias?</legend>
  <div class="repeat-options">${WEEKDAYS.map(([n,short,full])=>`<label><input type="checkbox" name="weekday" value="${n}" aria-label="${full}" ${(i.weekdays??[]).includes(n)?'checked':''}><span>${short}</span></label>`).join('')}</div>
