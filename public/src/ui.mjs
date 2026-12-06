@@ -83,6 +83,7 @@ export function dateJump(s,selected,month,d){
 }
 export function routines(s,d,installed){
  return `${heading('Rotinas','Organize os lembretes por responsabilidade.',d)}
+ ${route('Treinos','Abra suas fichas, exercícios e vídeos','IconeCheckGreen17','lilac','workouts')}
  ${route('Cardápio e mercado','Planeje refeições ou importe uma dieta em PDF','IconeCalPurple21','lime','meals')}
  ${route('Modelos de rotina','Crie ou reutilize uma rotina com checklist','IconeRepeatPurple21','lilac','open-models')}
  ${s.groups.map(g=>{

@@ -68,3 +68,9 @@ O formato local passa para a versão 2 ao abrir o Ritmo atualizado, mantendo a m
 - Na revisão, escolha as refeições. Alternativas reconhecidas podem ser selecionadas; observações por refeição e observações gerais permanecem no cardápio, com página do PDF. O que não puder ser estruturado fica como texto de referência quando identificado, nunca como ingrediente adivinhado.
 - Planeje as refeições nos dias desejados. Na lista, confira os itens com medida desconhecida, marque o que já tem e acompanhe as compras. São somados ingredientes de mesmo nome e unidade; os pesos cru/cozido não são convertidos e não há alteração de recomendações do plano.
 - Os dados ficam no armazenamento deste navegador, sem sincronização. Não precisam de login. Para executar a versão com importador na primeira vez, instale as dependências com `npm ci`.
+
+### Rotinas → Treinos
+
+- Importe uma ficha em PDF com texto selecionável e exercícios numerados. A prévia mostra os treinos reconhecidos e sinaliza as páginas que não conseguiu ler. O arquivo original não é salvo nem enviado.
+- As séries, repetições, cargas, pausas, instruções e links HTTPS são preservados quando identificados. A posição da anotação no PDF vincula cada link ao exercício correspondente. Links sem associação ficam separados; atalhos internos de páginas não viram links de exercícios.
+- Os links só abrem fora do Ritmo quando você toca neles. É possível editar os endereços salvos e marcar exercícios feitos no dia. Sem sincronização, autenticação ou backend.
