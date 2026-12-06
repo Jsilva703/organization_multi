@@ -171,3 +171,37 @@ test('editor explica avulsas e só exige data se o vínculo for de um dia',async
  assert.doesNotMatch(scopePicker(sample,'2026-02-28',''),/type="date"[^>]* disabled/);
  assert.match(activityChoices({items:[sample],groups:[{id:'cuidado',name:'Cuidados'}]},'cuidados'),/Hidratação/);
 });
+
+test('fim do ciclo é opcional, inclusivo e nunca pode vir antes do início ou depois de hoje',()=>{
+ const start='2026-11-29',today='2026-12-06';
+ assert(d.validCycleEnd(start,start,today));
+ assert(d.validCycleEnd(start,'2026-12-01',today));
+ assert(!d.validCycleEnd(start,'2026-11-28',today));
+ assert(!d.validCycleEnd(start,'2026-12-07',today));
+ assert(!d.validCycleEnd(start,'2026-11-31',today));
+});
+
+test('migração do v2 conserva inícios antigos e só normaliza fins associados a um registro válido',async()=>{
+ const m=memory(),store=openStore(m);
+ m.setItem('ritmo.organizador.v1',JSON.stringify({...store.data,version:2,cycle:{dates:['2026-11-04','2026-11-29'],reminder:{date:'2026-12-20',time:'09:00'}}}));
+ const updated=openStore(m);
+ assert(await updated.migrateLegacy());
+ assert.deepEqual(updated.data.cycle,{dates:['2026-11-04','2026-11-29'],ends:{},reminder:{date:'2026-12-20',time:'09:00'}});
+ const next=structuredClone(updated.data);
+ next.cycle.ends={'2026-11-04':'2026-11-03','2026-11-29':'2026-12-02','2026-11-30':'2026-12-09'};
+ assert(await updated.saveLocked(next));
+ assert.deepEqual(openStore(m).data.cycle.ends,{'2026-11-29':'2026-12-02'});
+});
+
+test('fim aparece no histórico privado e fica fora da agenda e da página Hoje',()=>{
+ const s=openStore(memory()).data;
+ s.cycle={dates:['2026-11-29','2026-11-04'],ends:{'2026-11-29':'2026-12-02'},reminder:null};
+ assert.match(ui.cycle(s),/Fim: 2 de dezembro/);
+ assert.match(ui.cycle(s),/Registrar fim/);
+ assert.match(ui.cycleForm(s,'2026-12-06',false,'2026-11-29'),/name="end" type="date" value="2026-12-02".*min="2026-11-29"/);
+ assert.doesNotMatch(ui.cycleForm(s,'2026-12-06',true),/name="end"/);
+ const day='2026-12-06',now=new Date(2026,11,6,9);
+ const other={...s,cycle:{...s.cycle,ends:{}}};
+ assert.equal(ui.calendar(s,day,'2026-12',day,now),ui.calendar(other,day,'2026-12',day,now));
+ assert.equal(ui.today(s,day,now),ui.today(other,day,now));
+});

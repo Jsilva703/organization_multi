@@ -64,6 +64,9 @@ export function isDue(date,time,now=new Date()){
   const today=keyOf(now);
   return date<today||(date===today&&(!time||time<=pad(now.getHours())+':'+pad(now.getMinutes())));
 }
+export function validCycleEnd(start,end,today=keyOf()){
+  return validDate(start)&&validDate(end)&&end>=start&&end<=today;
+}
 export function cycleDue(cycle,now=new Date()){
   const r=cycle.reminder;
   return Boolean(r?.date&&isDue(r.date,r.time,now));
