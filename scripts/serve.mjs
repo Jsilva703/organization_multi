@@ -12,7 +12,11 @@ createServer(async (req,res)=>{
     const path = decodeURIComponent(new URL(req.url,'http://localhost').pathname);
     const file = resolve(root,'.'+(path==='/'?'/index.html':path));
     if(!file.startsWith(root+sep)) {res.writeHead(403).end();return;}
-    const body=await readFile(file);
+    const pdfAssets=new Set(['/src/vendor/pdf.mjs','/src/vendor/pdf.worker.mjs']);
+    const direct=process.env.RITMO_SERVE_DIST!=='1'&&pdfAssets.has(path)
+      ?fileURLToPath(new URL('../node_modules/pdfjs-dist/legacy/build/'+path.split('/').at(-1),import.meta.url))
+      :file;
+    const body=await readFile(direct);
     res.writeHead(200,{...headers,'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':'no-cache'}).end(body);
   } catch {res.writeHead(404).end('Não encontrado');}
 }).listen(port,'0.0.0.0',()=>console.log('Ritmo em http://localhost:'+port));

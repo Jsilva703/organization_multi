@@ -10,6 +10,7 @@ test('pacote de instalação inclui ícones e abre a interface a partir do cache
  const root=await mkdtemp(resolve(tmpdir(),'ritmo-qa-'));
  try {
   await Promise.all(['public','scripts'].map(d=>cp(fileURLToPath(new URL('../'+d,import.meta.url)),resolve(root,d),{recursive:true})));
+  await cp(fileURLToPath(new URL('../node_modules/pdfjs-dist',import.meta.url)),resolve(root,'node_modules','pdfjs-dist'),{recursive:true});
   execFileSync(process.execPath,['scripts/build.mjs'],{cwd:root});
   const get=p=>readFile(resolve(root,'dist',p));
   const manifest=JSON.parse(await get('manifest.webmanifest'));
@@ -34,6 +35,11 @@ test('pacote de instalação inclui ícones e abre a interface a partir do cache
  const style=html.match(/href="(\.\/styles\.[a-f0-9]+\.css)"/)?.[1];
  const script=html.match(/src="(\.\/release\/[a-f0-9]+\/src\/app\.mjs)"/)?.[1];
  assert(files.has(style)&&files.has(script));
+ const pdfModule=script.replace(/app\.mjs$/,'vendor/pdf.mjs');
+ const worker=script.replace(/app\.mjs$/,'vendor/pdf.worker.mjs');
+ assert((await get(pdfModule)).byteLength>0&& (await get(worker)).byteLength>0);
+ assert(!files.has(pdfModule)&&!files.has(worker));
+
   handlers.fetch({request:{url:'https://ritmo.example/',method:'GET',mode:'navigate'},respondWith:p=>{pending=p;}});
   assert.match((await pending).toString(),/<title>Ritmo/);
   assert(![...files.keys()].some(s=>s.includes('localStorage')));
