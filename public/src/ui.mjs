@@ -112,13 +112,14 @@ export function hair(s,d){
  }).join('')}</div>`;
 }
 export function cycle(s){
- const dates=s.cycle.dates.slice().reverse(),r=s.cycle.reminder;
+ const dates=s.cycle.dates.slice().reverse(),r=s.cycle.reminder,ends=s.cycle.ends??{};
+ const latestEnd=ends[dates[0]];
  return `${detail('Ciclo menstrual','Área privada / opcional','Registre datas e, se quiser, programe um aviso.')}
- <section class="cycle-hero rose">${ico('IconeDropBerry33')}<div class="kicker">Último início registrado</div><h2>${dates[0]?e(humanDate(dates[0])):'Nenhum registro'}</h2><small>Data informada por você, sem estimativas.</small></section>
+ <section class="cycle-hero rose">${ico('IconeDropBerry33')}<div class="kicker">Último início registrado</div><h2>${dates[0]?e(humanDate(dates[0])):'Nenhum registro'}</h2><small>${latestEnd?`Fim: ${e(humanDate(latestEnd))}`:'Data informada por você, sem estimativas.'}</small></section>
  ${btn('Registrar início','cycle-date')}
  <section class="block"><h2>Lembrete discreto</h2><div class="reminder-card"><strong>“Ver seu lembrete pessoal”</strong><p>${r?`Agendado para ${e(humanDate(r.date))}, às ${r.time}.`:'Aparece em Hoje sem citar o ciclo, se você ativar.'}</p>
  <div class="inline-actions">${btn(r?'Editar lembrete':'Configurar lembrete','cycle-reminder','text-button')}${r?btn('Desativar','clear-reminder','text-button danger'):''}</div></div></section>
- ${dates.length?`<section class="block"><h2>Histórico</h2><ul class="history">${dates.map(d=>`<li><span>${e(humanDate(d,{day:'numeric',month:'long',year:'numeric'}))}</span>${btn('Excluir','delete-cycle','text-button danger',`data-date="${d}" aria-label="Excluir registro de ${e(humanDate(d))}"`)}</li>`).join('')}</ul></section>`:''}
+ ${dates.length?`<section class="block"><h2>Histórico</h2><ul class="history">${dates.map(d=>`<li class="cycle-entry"><div><strong>${e(humanDate(d,{day:'numeric',month:'long',year:'numeric'}))}</strong><small>${ends[d]?`Fim: ${e(humanDate(ends[d],{day:'numeric',month:'long',year:'numeric'}))}`:'Sem data de fim'}</small></div><div class="cycle-entry-actions">${btn(ends[d]?'Editar fim':'Registrar fim','cycle-end','text-button',`data-date="${d}" aria-label="${ends[d]?'Editar':'Registrar'} fim do período iniciado em ${e(humanDate(d))}"`)}${btn('Excluir','delete-cycle','text-button danger',`data-date="${d}" aria-label="Excluir registro de ${e(humanDate(d))}"`)}</div></li>`).join('')}</ul></section>`:''}
  ${info('Dados só no aparelho','Sem sincronização ou senha no app. Limpar os dados do navegador apaga os registros.','IconeLockBerry21','rose')}`;
 }
 const select=(name,opts,value)=>`<select name="${name}">${opts.map(([k,t])=>`<option value="${e(k)}" ${value===k?'selected':''}>${e(t)}</option>`).join('')}</select>`;
@@ -149,12 +150,17 @@ export function groupForm(){
  return `${detail('Nova responsabilidade','Rotinas','Crie uma área para organizar suas atividades.')}
  <form id="group-form" class="form">${field('Nome',input('name','text','','required maxlength="45" placeholder="Ex.: Estudos"'))}${error}${submit('Criar responsabilidade')}</form>`;
 }
-export function cycleForm(s,d,reminder){
+export function cycleForm(s,d,reminder,start=''){
  const r=s.cycle.reminder;
- return `${detail(reminder?'Lembrete pessoal':'Registrar início','Área privada',reminder?'Escolha quando mostrar o aviso dentro do Ritmo.':'Escolha o primeiro dia do ciclo.')}
+ if(start)return `${detail('Data de fim','Área privada',`Início registrado em ${e(humanDate(start))}.`)}
+ <form id="cycle-end-form" class="form">
+ ${field('Data de fim (opcional)',input('end','date',s.cycle.ends?.[start]??'',`min="${e(start)}" max="${d}"`))}
+ <p class="quiet">Deixe em branco se não quiser registrar o fim. Se já houver uma data, você pode apagá-la.</p>
+ ${error}${submit('Salvar registro')}</form>`;
+ return `${detail(reminder?'Lembrete pessoal':'Registrar início','Área privada',reminder?'Escolha quando mostrar o aviso dentro do Ritmo.':'Informe o início. Se o período já terminou, você também pode registrar o último dia.')}
  <form id="${reminder?'cycle-reminder-form':'cycle-date-form'}" class="form">
  ${field(reminder?'Data do lembrete':'Data de início',input('date','date',reminder?r?.date||d:d,reminder?`required min="${d}" max="9999-12-31"`:`required min="2000-01-01" max="${d}"`))}
- ${reminder?field('Horário',input('time','time',r?.time||'09:00','required')):''}
+ ${reminder?field('Horário',input('time','time',r?.time||'09:00','required')):field('Data de fim (opcional)',input('end','date','',`min="2000-01-01" max="${d}"`))}
  <p class="quiet">${reminder?'O aviso não cita o ciclo e aparece somente dentro do app.':'O registro fica separado do calendário.'}</p>
  ${error}${submit(reminder?'Salvar lembrete':'Salvar registro')}</form>`;
 }

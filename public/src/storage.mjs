@@ -1,19 +1,19 @@
 import {BUCKETS,DEFAULT_MODELS} from './organize.mjs';
 import {normalizeLink} from './note-links.mjs';
-import {DEFAULT_GROUPS,HAIR,REPEATS,TYPES,validDate,validTime,normalizeWeekdays,occurs} from './domain.mjs';
+import {DEFAULT_GROUPS,HAIR,REPEATS,TYPES,validDate,validTime,normalizeWeekdays,occurs,validCycleEnd} from './domain.mjs';
 // Keep the key: the old reader rejects the new schema version and its stale
 // write comparison then prevents it from replacing the stored organizer.
 export const KEY='ritmo.organizador.v1';
-export const VERSION=2;
-const LEGACY_VERSION=1;
-const fresh=()=>({version:VERSION, groups:DEFAULT_GROUPS.map(g=>({...g})), items:[], completed:{},inbox:[],priorities:{},rituals:{},models:DEFAULT_MODELS.map(m=>({...m,steps:[...m.steps]})),reviewed:[],notes:[],prefs:{name:'',showQuote:true},cycle:{dates:[],reminder:null}});
+export const VERSION=3;
+const LEGACY_VERSIONS=[1,2];
+const fresh=()=>({version:VERSION, groups:DEFAULT_GROUPS.map(g=>({...g})), items:[], completed:{},inbox:[],priorities:{},rituals:{},models:DEFAULT_MODELS.map(m=>({...m,steps:[...m.steps]})),reviewed:[],notes:[],prefs:{name:'',showQuote:true},cycle:{dates:[],ends:{},reminder:null}});
 const record=o=>o&&typeof o==='object'&&!Array.isArray(o);
 const bounded=(x,n)=>typeof x==='string'&&x.trim().length>0&&x.length<=n;
 const idOkay=x=>typeof x==='string'&&/^[a-z0-9-]{1,80}$/i.test(x)&&!['constructor','prototype','__proto__'].includes(x);
 const list=(x,max)=>Array.isArray(x)?x.slice(0,max):[];
 const stepsOf=x=>list(x,20).filter(s=>bounded(s,100)).map(s=>s.trim());
 export function normalize(value){
-  if(!record(value)||![LEGACY_VERSION,VERSION].includes(value.version)) throw new Error('Versão inválida');
+  if(!record(value)||![...LEGACY_VERSIONS,VERSION].includes(value.version)) throw new Error('Versão inválida');
   const initial=fresh();
   const known=new Set(initial.groups.map(g=>g.id));const groups=[...initial.groups];
   for(const g of Array.isArray(value.groups)?value.groups:[]){
@@ -39,6 +39,11 @@ export function normalize(value){
   }));
   const raw=record(value.cycle)?value.cycle:{}; const r=raw.reminder;
   const dates=Array.isArray(raw.dates)?[...new Set(raw.dates.filter(validDate))].sort().slice(-300):[];
+  const rawEnds=record(raw.ends)?raw.ends:{};
+  const ends=Object.fromEntries(dates.flatMap(date=>{
+    const end=Object.hasOwn(rawEnds,date)?rawEnds[date]:null;
+    return validCycleEnd(date,end,'9999-12-31')?[[date,end]]:[];
+  }));
   const reminder=record(r)&&validDate(r.date)&&validTime(r.time)?{date:r.date,time:r.time}:null;
   const prefs={name:typeof value.prefs?.name==='string'?value.prefs.name.trim().slice(0,36):'',showQuote:value.prefs?.showQuote!==false};
   const byId=new Map(items.map(i=>[i.id,i]));
@@ -79,7 +84,7 @@ export function normalize(value){
     if(!title&&!body.trim()&&!checks.length)continue;
     seenNotes.add(n.id);notes.push({id:n.id,title,body,checks,tag,link:normalizeLink(n.link,byId.get(n.link?.activityId)),pinned:n.pinned===true,updatedAt:Number.isFinite(n.updatedAt)&&n.updatedAt>=0?n.updatedAt:0});
   }
-  return {version:VERSION,groups,items,completed,inbox,priorities,rituals,models,reviewed,notes,prefs,cycle:{dates,reminder}};
+  return {version:VERSION,groups,items,completed,inbox,priorities,rituals,models,reviewed,notes,prefs,cycle:{dates,ends,reminder}};
 }
 export function openStore(storage,locks=globalThis.navigator?.locks) {
   let data=fresh(),readError=false,raw=null,lastError='';

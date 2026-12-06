@@ -1,6 +1,6 @@
 import * as org from './organize.mjs';
 import * as ov from './organize-ui.mjs';
-import {HAIR,TYPES,REPEATS,keyOf,validDate,validTime,entriesFor,isDue,cycleDue,addDays,moveMonth,weekDates,toMinutes,fromMinutes,scheduleLabel,welcome,normalizeWeekdays,copyPlan,copiesFor,occurs} from './domain.mjs';
+import {HAIR,TYPES,REPEATS,keyOf,validDate,validTime,entriesFor,isDue,cycleDue,addDays,moveMonth,weekDates,toMinutes,fromMinutes,scheduleLabel,welcome,normalizeWeekdays,copyPlan,copiesFor,occurs,validCycleEnd} from './domain.mjs';
 import {openStore,KEY} from './storage.mjs';
 import * as view from './ui.mjs';
 import {normalizeLink} from './note-links.mjs';
@@ -15,8 +15,9 @@ const freshId=()=>crypto.randomUUID();
 const date=()=>keyOf();
 const clone=()=>structuredClone(store.data);
 const value=(fd,n)=>String(fd.get(n)??'');
-const privatePanels=new Set(['item','when','date-jump','prefs','group-form','cycle-date','cycle-reminder','copy','note','link-picker','note-scope','inbox','plan','move','priorities','overdue','review','models','model-preview','model-edit','ritual']);
+const privatePanels=new Set(['item','when','date-jump','prefs','group-form','cycle-date','cycle-end','cycle-reminder','copy','note','link-picker','note-scope','inbox','plan','move','priorities','overdue','review','models','model-preview','model-edit','ritual']);
 let active='today',panel=null,stack=[],selected=date(),month=selected.slice(0,7),mode='week',period=0;
+let cycleStart='';
 let item=null,draftWhen=null,groupId=null,pickerMonth=month,showMonth=false,quoteHiddenOn='',highlight='',pendingInstall=null;
 let copySource=null,copyDates=new Set(),note=null;
 let noteOccurrence='',itemOccurrence='',linkQuery='',linkTarget=null,linkDay='',scopeFromItem=false;
@@ -83,7 +84,7 @@ function render(focus=false){
   panel==='hair'?view.hair(s,d):
   panel==='group'?view.group(s,groupId,d):
   panel==='cycle'?view.cycle(s):
-  panel==='cycle-date'||panel==='cycle-reminder'?view.cycleForm(s,d,panel==='cycle-reminder'):
+  panel==='cycle-date'||panel==='cycle-reminder'||panel==='cycle-end'?view.cycleForm(s,d,panel==='cycle-reminder',panel==='cycle-end'?cycleStart:''):
   panel==='install'?view.install(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)):
   active==='calendar'?view.calendar(s,selected,month,d,n,mode,period):
   active==='notes'?notebook.notesList(s,noteFilters):
@@ -313,6 +314,7 @@ document.addEventListener('click',async ev=>{
    if(await save(copy)){close();notice(hasNotes?'Atividade excluída. Notas mantidas como avulsas.':'Atividade excluída');}break;
   }
   case 'hair':case 'cycle':case 'cycle-date':case 'cycle-reminder':open(action);break;
+  case 'cycle-end':if(store.data.cycle.dates.includes(key)){cycleStart=key;open(action);}break;
   case 'group':groupId=group;open('group');break;
   case 'new-group':open('group-form');break;
   case 'copy-activity':{
@@ -355,7 +357,7 @@ document.addEventListener('click',async ev=>{
   case 'clear-reminder':{const copy=clone();copy.cycle.reminder=null;if(await save(copy)){render();notice('Lembrete desativado');}break;}
   case 'delete-cycle':{
    if(!confirm('Apagar este registro do ciclo neste aparelho?'))break;
-   const copy=clone();copy.cycle.dates=copy.cycle.dates.filter(d=>d!==key);
+   const copy=clone();copy.cycle.dates=copy.cycle.dates.filter(d=>d!==key);delete copy.cycle.ends[key];
    if(await save(copy)){render();notice('Registro excluído');}break;
   }
   case 'install':void showInstall();break;
@@ -534,7 +536,18 @@ root.addEventListener('submit',async ev=>{
   if(!validDate(key)||key>date())return error(f,'Escolha uma data válida que não seja futura.');
   if(copy.cycle.dates.includes(key))return error(f,'Essa data já está registrada.');
   if(copy.cycle.dates.length>=300)return error(f,'Exclua um registro antigo para adicionar outro.');
-  copy.cycle.dates.push(key);message='Início registrado';
+  const end=value(fd,'end');
+  if(end&&!validCycleEnd(key,end,date()))return error(f,'O fim deve estar entre a data de início e hoje.');
+  copy.cycle.dates.push(key);
+  if(end)copy.cycle.ends[key]=end;
+  message=end?'Período registrado':'Início registrado';
+ }else if(f.id==='cycle-end-form'){
+  if(!copy.cycle.dates.includes(cycleStart))return error(f,'Este registro não está mais no histórico.');
+  const end=value(fd,'end');
+  if(end&&!validCycleEnd(cycleStart,end,date()))return error(f,'O fim deve estar entre a data de início e hoje.');
+  if(end)copy.cycle.ends[cycleStart]=end;
+  else delete copy.cycle.ends[cycleStart];
+  message=end?'Data de fim salva':'Registro atualizado';
  }else if(f.id==='cycle-reminder-form'){
   if(!validDate(key)||key<date()||!validTime(time))return error(f,'Escolha uma data a partir de hoje e um horário válido.');
   copy.cycle.reminder={date:key,time};message='Lembrete pessoal salvo';

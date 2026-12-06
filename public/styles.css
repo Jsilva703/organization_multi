@@ -114,3 +114,5 @@ section>.org-choice+.org-choice{margin-top:8px}
 .org-step-preview{background:var(--paper);border-radius:17px;padding:10px 14px 10px 38px}
 .org-step-preview li{padding:10px 0}
 .org-entry{margin-bottom:16px}
+
+.history .cycle-entry{flex-wrap:wrap;padding:8px 0;gap:2px 10px}.cycle-entry small{display:block;color:var(--sub);margin-top:3px}.cycle-entry-actions{display:flex;flex-wrap:wrap;gap:4px}.cycle-entry-actions button{min-width:44px}
