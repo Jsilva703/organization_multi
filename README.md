@@ -61,3 +61,10 @@ Fonte Inter distribuída sob a [OFL](public/assets/OFL-Inter.txt).
 As mudanças continuam locais, sem backend, sincronização ou notificações do celular.
 
 O formato local passa para a versão 2 ao abrir o Ritmo atualizado, mantendo a mesma chave e preservando os dados da versão 1. Uma aba antiga não deve gravar sobre os dados migrados. Se a versão antiga estiver aberta, feche-a e reabra o Ritmo sem limpar os dados do navegador. Um rollback para código que só lê a versão 1 não abre dados já migrados.
+
+### Rotinas → Cardápio e mercado
+
+- Cadastre as refeições ou importe um PDF com texto selecionável (até 10 MB / 30 páginas). O PDF.js é servido pelo próprio Ritmo e carregado apenas ao importar. A leitura usa os bytes já no aparelho: sem upload, serviço de IA, OCR ou armazenamento do PDF original.
+- Na revisão, escolha as refeições. Alternativas reconhecidas podem ser selecionadas; observações por refeição e observações gerais permanecem no cardápio, com página do PDF. O que não puder ser estruturado fica como texto de referência quando identificado, nunca como ingrediente adivinhado.
+- Planeje as refeições nos dias desejados. Na lista, confira os itens com medida desconhecida, marque o que já tem e acompanhe as compras. São somados ingredientes de mesmo nome e unidade; os pesos cru/cozido não são convertidos e não há alteração de recomendações do plano.
+- Os dados ficam no armazenamento deste navegador, sem sincronização. Não precisam de login. Para executar a versão com importador na primeira vez, instale as dependências com `npm ci`.

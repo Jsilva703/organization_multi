@@ -1,12 +1,13 @@
 import {BUCKETS,DEFAULT_MODELS} from './organize.mjs';
+import {emptyFood,normalizeFood} from './meals.mjs';
 import {normalizeLink} from './note-links.mjs';
 import {DEFAULT_GROUPS,HAIR,REPEATS,TYPES,validDate,validTime,normalizeWeekdays,occurs,validCycleEnd} from './domain.mjs';
 // Keep the key: the old reader rejects the new schema version and its stale
 // write comparison then prevents it from replacing the stored organizer.
 export const KEY='ritmo.organizador.v1';
-export const VERSION=3;
-const LEGACY_VERSIONS=[1,2];
-const fresh=()=>({version:VERSION, groups:DEFAULT_GROUPS.map(g=>({...g})), items:[], completed:{},inbox:[],priorities:{},rituals:{},models:DEFAULT_MODELS.map(m=>({...m,steps:[...m.steps]})),reviewed:[],notes:[],prefs:{name:'',showQuote:true},cycle:{dates:[],ends:{},reminder:null}});
+export const VERSION=4;
+const LEGACY_VERSIONS=[1,2,3];
+const fresh=()=>({version:VERSION, groups:DEFAULT_GROUPS.map(g=>({...g})), items:[], completed:{},inbox:[],priorities:{},rituals:{},models:DEFAULT_MODELS.map(m=>({...m,steps:[...m.steps]})),reviewed:[],notes:[],prefs:{name:'',showQuote:true},cycle:{dates:[],ends:{},reminder:null},food:emptyFood()});
 const record=o=>o&&typeof o==='object'&&!Array.isArray(o);
 const bounded=(x,n)=>typeof x==='string'&&x.trim().length>0&&x.length<=n;
 const idOkay=x=>typeof x==='string'&&/^[a-z0-9-]{1,80}$/i.test(x)&&!['constructor','prototype','__proto__'].includes(x);
@@ -84,7 +85,7 @@ export function normalize(value){
     if(!title&&!body.trim()&&!checks.length)continue;
     seenNotes.add(n.id);notes.push({id:n.id,title,body,checks,tag,link:normalizeLink(n.link,byId.get(n.link?.activityId)),pinned:n.pinned===true,updatedAt:Number.isFinite(n.updatedAt)&&n.updatedAt>=0?n.updatedAt:0});
   }
-  return {version:VERSION,groups,items,completed,inbox,priorities,rituals,models,reviewed,notes,prefs,cycle:{dates,ends,reminder}};
+  return {version:VERSION,groups,items,completed,inbox,priorities,rituals,models,reviewed,notes,prefs,cycle:{dates,ends,reminder},food:normalizeFood(value.food)};
 }
 export function openStore(storage,locks=globalThis.navigator?.locks) {
   let data=fresh(),readError=false,raw=null,lastError='';
