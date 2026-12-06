@@ -1,5 +1,6 @@
 import * as org from './organize.mjs';
 import {makeMeals} from './meal-controller.mjs';
+import {makeWorkouts} from './workout-controller.mjs';
 import * as ov from './organize-ui.mjs';
 import {HAIR,TYPES,REPEATS,keyOf,validDate,validTime,entriesFor,isDue,cycleDue,addDays,moveMonth,weekDates,toMinutes,fromMinutes,scheduleLabel,welcome,normalizeWeekdays,copyPlan,copiesFor,occurs,validCycleEnd} from './domain.mjs';
 import {openStore,KEY} from './storage.mjs';
@@ -16,7 +17,7 @@ const freshId=()=>crypto.randomUUID();
 const date=()=>keyOf();
 const clone=()=>structuredClone(store.data);
 const value=(fd,n)=>String(fd.get(n)??'');
-const privatePanels=new Set(['item','when','date-jump','prefs','group-form','cycle-date','cycle-end','cycle-reminder','copy','note','link-picker','note-scope','inbox','plan','move','priorities','overdue','review','models','model-preview','model-edit','ritual','meal-import','meal-review','meal-edit','meal-plan','meal-ingredients','meal-market']);
+const privatePanels=new Set(['item','when','date-jump','prefs','group-form','cycle-date','cycle-end','cycle-reminder','copy','note','link-picker','note-scope','inbox','plan','move','priorities','overdue','review','models','model-preview','model-edit','ritual','meal-import','meal-review','meal-edit','meal-plan','meal-ingredients','meal-market','work-import','work-review','work-links','work-detail']);
 let active='today',panel=null,stack=[],selected=date(),month=selected.slice(0,7),mode='week',period=0;
 let cycleStart='';
 let item=null,draftWhen=null,groupId=null,pickerMonth=month,showMonth=false,quoteHiddenOn='',highlight='',pendingInstall=null;
@@ -47,6 +48,7 @@ function cue(s,n){
  return JSON.stringify([d,welcome(n).period,cycleDue(s.cycle,n),entriesFor(s.items,active==='calendar'?selected:d).filter(x=>isDue(active==='calendar'?selected:d,x.endTime||x.time,n)).map(x=>x.id)]);
 }
 const meals=makeMeals({get:()=>store.data,copy:clone,open,close,render,save,notice,error,today:date,makeId:freshId,current:()=>panel});
+const workouts=makeWorkouts({get:()=>store.data,copy:clone,open,close,render,save,notice,error,today:date,makeId:freshId,current:()=>panel});
 function layoutTimeline(){
  for(const el of root.querySelectorAll('[data-event]')){
    const {start,end,lane,lanes}=el.dataset;
@@ -64,7 +66,7 @@ function layoutTimeline(){
 function render(focus=false){
  const s=store.data,n=new Date(),d=keyOf(n);
  if(!focus&&gridScroll===null)gridScroll=root.querySelector('.time-view')?.scrollTop??null;
- root.innerHTML=(meals.view(panel,s,d))??(panel==='inbox'?ov.inboxView(s,inboxTab,captureSelected,d):
+ root.innerHTML=workouts.view(panel,s,d)??(meals.view(panel,s,d))??(panel==='inbox'?ov.inboxView(s,inboxTab,captureSelected,d):
   panel==='plan'?ov.planView(s,planDay,d,planPick):
   panel==='move'?ov.moveView(s,moveTarget.item,moveTarget.day,d,moveDest):
   panel==='overdue'?ov.overdueView(s,d):
@@ -98,7 +100,7 @@ function render(focus=false){
  if(focus){window.scrollTo(0,0);root.focus({preventScroll:true});}
 }
 function open(next){stack.push(panel);panel=next;render(true);}
-function close(){meals.leave(panel);panel=stack.pop()??null;render(true);}
+function close(){workouts.leave(panel);meals.leave(panel);panel=stack.pop()??null;render(true);}
 function main(next){
  active=next;panel=null;stack=[];gridScroll=null;highlight='';
  if(store.lastError==='stale'&&store.refresh())storageAlert.hidden=true;
@@ -224,6 +226,7 @@ document.addEventListener('click',async ev=>{
  const el=ev.target.closest('button[data-action],button[data-nav]');if(!el||saving)return;
  if(el.dataset.nav){main(el.dataset.nav);return;}
  const {action,id,date:key,time,group,stage,dir}=el.dataset;
+ if(action==='workouts'||action.startsWith('work-')){await workouts.action(action,el);return;}
  if(action==='meals'||action.startsWith('meal-')){await meals.action(action,el);return;}
  const s=store.data;
  switch(action){
@@ -399,6 +402,7 @@ root.addEventListener('change',async ev=>{
  if(panel==='when'&&el.name==='time'){
   applyStart(el.value);root.querySelector('#when-form').elements.endTime.value=draftWhen.endTime;updateWhenSummary();
  }else if(panel==='when'&&el.name==='endTime'){draftWhen.endTime=el.value;updateWhenSummary();}
+ if(el.dataset.workCheck!==undefined){if(!saving)await workouts.toggle(el);return;}
  if(el.dataset.mealCheck!==undefined){if(!saving)await meals.toggle(el);return;}
  if(el.dataset.action!=='toggle'||saving)return;
  const {id,date:key}=el.dataset,copy=clone(),days=new Set(copy.completed[id]??[]);
@@ -412,6 +416,7 @@ root.addEventListener('change',async ev=>{
 root.addEventListener('submit',async ev=>{
  ev.preventDefault();if(saving)return;
  const f=ev.target,fd=new FormData(f),copy=clone();
+ if(f.id.startsWith('work-')){await workouts.submit(f,fd,copy);return;}
  if(f.id.startsWith('meal-')){await meals.submit(f,fd,copy);return;}
  const key=value(fd,'date'),time=value(fd,'time');let message;
  if(f.id==='priority-form'){
