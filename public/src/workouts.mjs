@@ -48,7 +48,16 @@ export function normalizeWorkouts(v){
   keys.add(k);
   const allowed=new Set(training.exercises.map(e=>e.id));
   const completed=[...new Set(many(s.completed,EXERCISE_LIMIT).filter(id=>allowed.has(id)))];
-  return completed.length?[{routine:training.id,day:s.day,completed}]:[];
+  const partial={};
+  for(const ex of training.exercises){
+   const rows=s.partial?.[ex.id];
+   if(!Array.isArray(rows)||completed.includes(ex.id))continue;
+   const limit=setRows(ex).length;
+   const indices=[...new Set(rows.slice(0,limit).filter(i=>Number.isInteger(i)&&i>=0&&i<limit))];
+   if(indices.length)partial[ex.id]=indices;
+  }
+  const hasPartial=Object.keys(partial).length>0;
+  return completed.length||hasPartial?[{routine:training.id,day:s.day,completed,...(hasPartial?{partial}:{})}]:[];
  });
  return {routine,sessions};
 }
@@ -140,4 +149,39 @@ export function parseWorkoutPdf(pages,makeId){
   routine.push({id:makeId(),title,page,notes:notes.join('\n'),exercises,links:safeLinks(extra)});
  }
  return {routine,unread};
+}
+
+export function setRows(exercise){
+ const rows=exercise.sets.flatMap(set=>{
+  const m=set.reps.match(/^(\d{1,2})\s*[×x]\s*(.+)$/iu);
+  if(!m||Number(m[1])<1||Number(m[1])>30)return [set];
+  return Array.from({length:Number(m[1])},()=>({...set,reps:m[2]}));
+ });
+ return rows.length?rows:[{reps:'—',load:'',rest:''}];
+}
+export function restSeconds(value){
+ const match=value?.trim().match(/^(\d+)\s*(s|seg|min)\.?$/i);
+ return match?Number(match[1])*(match[2].toLowerCase()==='min'?60:1):0;
+}
+export function recordSet(workouts,routine,exercise,day,on,index){
+ const count=setRows(exercise).length;
+ if(index!==undefined&&(!Number.isInteger(index)||index<0||index>=count))return false;
+ let session=workouts.sessions.find(x=>x.routine===routine.id&&x.day===day);
+ if(!session){
+  session={routine:routine.id,day,completed:[]};
+  workouts.sessions.push(session);
+ }
+ const done=new Set(session.completed),id=exercise.id;
+ session.partial??={};
+ if(index!==undefined){
+  const indices=done.has(id)?Array.from({length:count},(_,i)=>i):session.partial[id]||[];
+  const checked=new Set(indices);
+  if(on)checked.add(index);else checked.delete(index);
+  on=checked.size===count;
+  if(checked.size&&!on)session.partial[id]=[...checked];else delete session.partial[id];
+ }else delete session.partial[id];
+ if(on)done.add(id);else done.delete(id);
+ session.completed=[...done];
+ workouts.sessions=workouts.sessions.filter(x=>x.completed.length||Object.keys(x.partial||{}).length).slice(-600);
+ return true;
 }

@@ -34,7 +34,7 @@ export function normalizeFood(v){
  const plan=arr(v?.plan,700).flatMap(x=>{
   const key=x?.day+'@'+x?.meal;
   if(!validDate(x?.day)||!seen.has(x?.meal)||used.has(key))return [];
-  used.add(key);return [{day:x.day,meal:x.meal}];
+  used.add(key);return [{day:x.day,meal:x.meal,...(x.done===true?{done:true}:{})}];
  });
  const listItems=new Set();
  const list=validDate(v?.list?.week)?{week:v.list.week,items:arr(v.list.items,220).flatMap(x=>{

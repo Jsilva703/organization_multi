@@ -1,5 +1,6 @@
+import {subhead,icon,control} from './mobile.mjs';
 import {humanDate} from './domain.mjs';
-import {safeExerciseUrl} from './workouts.mjs';
+import {safeExerciseUrl,setRows} from './workouts.mjs';
 
 const e=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const b=(text,action,kind='text-button',attrs='')=>`<button type="button" class="${kind}" data-action="${action}" ${attrs}>${e(text)}</button>`;
@@ -46,17 +47,45 @@ export function review(result){
  </article>`).join('')}
  <p class="quiet">Os treinos já salvos não são substituídos.</p>${err}${submit('Salvar treinos')}</form>`;
 }
-export function detail(w,d,session){
+export function detail(w,d,session,history=[]){
  if(!w)return title('Treino não encontrado','Volte para abrir outra ficha.');
  const completed=new Set(session?.completed??[]);
- return `${title(w.title,`${humanDate(d)} · ${completed.size} de ${w.exercises.length} exercícios feitos hoje`)}
- <progress class="work-progress" aria-label="Exercícios feitos hoje" max="${w.exercises.length}" value="${completed.size}"></progress>
- <section class="work-board">${w.exercises.map((x,i)=>`<article class="meal-paper work-card">
- <label class="meal-inline work-check"><div><small>Exercício ${i+1}</small><strong>${e(x.name)}</strong></div><input type="checkbox" data-work-check="${x.id}" aria-label="Concluído: ${e(x.name)}" ${completed.has(x.id)?'checked':''}></label>
- ${exerciseDetails(x)}${b('Editar links','work-edit-links','text-button',`data-id="${x.id}" aria-label="Editar links de ${e(x.name)}"`)}</article>`).join('')}</section>
+ return `${subhead('Treinos',control('schedule-workout','calendar-days','Agendar treino',`data-id="${w.id}"`))}
+ <section class="focus-card workout-cover"><img class="icon" src="./assets/IlustracaoRitmoEmOrbita.svg" alt="">
+ <span class="kicker">Treino · ${humanDate(d)}</span><h2>${e(w.title)}</h2><small>${completed.size} de ${w.exercises.length} exercícios feitos hoje</small>
+ <progress aria-label="Exercícios feitos hoje" max="${w.exercises.length}" value="${completed.size}"></progress></section>
+ <div class="row-heading"><h2>Exercícios</h2>${b('Ver histórico','work-history')}</div>
+ <section class="exercise-list">${w.exercises.map((x,i)=>`<article>
+ <div class="exercise-top"><label class="tap"><input class="tick" type="checkbox" data-work-check="${x.id}" aria-label="Concluído: ${e(x.name)}" ${completed.has(x.id)?'checked':''}></label>
+ <details><summary><strong>${e(x.name)}</strong><small>${e(x.sets.map(s=>[s.reps,s.load].filter(Boolean).join(' · ')).join(' / ')||'Ver detalhes')}</small></summary>
+ ${exerciseDetails(x)}${b('Editar links','work-edit-links','text-button',`data-id="${x.id}" aria-label="Editar links de ${e(x.name)}"`)}</details>
+ ${control('work-start','circle-play','Iniciar '+x.name,`data-index="${i}"`)}</div></article>`).join('')}</section>
+ ${b('Começar treino','work-start','primary')}
  ${w.notes?`<section class="block meal-paper"><h2>Observações da ficha</h2><p class="work-detail">${e(w.notes)}</p></section>`:''}
  ${w.links.length?`<section class="block meal-paper"><h2>Outros links da ficha</h2>${linkList(w.links)}</section>`:''}
+ <details id="work-history"><summary>Histórico</summary>${history.slice().sort((a,b)=>b.day.localeCompare(a.day)).map(x=>`<p>${humanDate(x.day,{dateStyle:'medium'})} · ${x.completed.length} de ${w.exercises.length} exercícios</p>`).join('')||'Nenhum treino registrado.'}</details>
+ ${b('Agendar treino','schedule-workout','secondary',`data-id="${w.id}"`)}
  ${b('Excluir este treino','work-delete','text-button danger')}`;
+}
+export function clock(ms){
+ const seconds=Math.max(0,Math.floor(ms/1000));
+ return [Math.floor(seconds/60),seconds%60].map(v=>String(v).padStart(2,'0')).join(':');
+}
+export function session(w,index,session,started,restUntil){
+ const x=w?.exercises[index];if(!x)return subhead('Exercício indisponível');
+ const rows=setRows(x),full=session?.completed.includes(x.id),partial=session?.partial?.[x.id]||[];
+ return `${subhead(w.title)}<section class="focus-card live-work">
+ <div class="section-head"><span class="kicker">Exercício ${index+1} / ${w.exercises.length}</span><strong data-elapsed>${clock(Date.now()-started)}</strong></div>
+ <h2>${e(x.name)}</h2><small>${rows.length} ${rows.length===1?'série':'séries'}${rows[0].rest?' · Pausa de '+e(rows[0].rest):''}</small>
+ <progress max="${rows.length}" value="${full?rows.length:partial.length}" aria-label="Progresso por série"></progress></section>
+ <div class="row-heading"><h2>Séries</h2></div>
+ <section class="set-table"><div><span>Série</span><span>Carga</span><span>Repetições</span></div>
+ ${rows.map((row,i)=>`<label><span>${i+1}</span><span>${e(row.load||'—')}</span><span>${e(row.reps)}</span><input type="checkbox" class="tick" data-set-index="${i}" aria-label="Concluir série ${i+1}" ${full||partial.includes(i)?'checked':''}></label>`).join('')}</section>
+ <div class="rest-time mint">${icon('timer')} Descanso <strong data-rest>${clock(restUntil-Date.now())}</strong></div>
+ ${x.details?`<p class="work-detail">${e(x.details)}</p>`:''}${linkList(x.links)}
+ ${index+1<w.exercises.length?b('Próximo exercício','work-next','primary'):''}
+ ${index?b('Exercício anterior','work-prev','text-button'):''}
+ ${b('Voltar à ficha','back','secondary')}`;
 }
 export function editLinks(x){
  return `${title('Editar links',x.name)}<form id="work-links-form" class="form">

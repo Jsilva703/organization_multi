@@ -33,7 +33,7 @@ export function normalize(value){
       bucket:i.repeat==='once'&&Object.hasOwn(BUCKETS,i.bucket)?i.bucket:'',
       skips:i.repeat==='once'?[]:[...new Set(list(i.skips,3650).filter(validDate))],
       origin:i.repeat==='once'&&idOkay(i.origin?.id)&&i.origin.id!==i.id&&validDate(i.origin.date)?{id:i.origin.id,date:i.origin.date}:null,
-      steps:stepsOf(i.steps)});
+      ...(idOkay(i.workout)?{workout:i.workout}:{}),steps:stepsOf(i.steps)});
   }
   const completed=Object.fromEntries(items.flatMap(i=>{
     const dates=record(value.completed)&&Object.hasOwn(value.completed,i.id)?value.completed[i.id]:null;
@@ -108,7 +108,12 @@ export function openStore(storage,locks=globalThis.navigator?.locks) {
       try{
         // A stale tab must never silently replace a record written by another tab.
         if(storage.getItem(KEY)!==raw){lastError='stale';return false;}
-        const clean=normalize(next),serialized=JSON.stringify(clean);
+        const clean=normalize(next);
+        // Preserve legacy history verbatim, but reject newly supplied future ends.
+        for(const [start,end] of Object.entries(clean.cycle.ends)){
+          if(end!==data.cycle.ends[start]&&!validCycleEnd(start,end)){lastError='cycle';return false;}
+        }
+        const serialized=JSON.stringify(clean);
         storage.setItem(KEY,serialized);data=clean;raw=serialized;lastError='';return true;
       }catch{lastError='storage';return false;}
     },

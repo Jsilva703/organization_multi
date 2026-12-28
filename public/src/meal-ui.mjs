@@ -1,3 +1,4 @@
+import {subhead,icon,circle,week as weekPicker,planned,upcoming,control} from './mobile.mjs';
 import {addDays,humanDate} from './domain.mjs';
 import {weekShopping} from './meals.mjs';
 
@@ -16,16 +17,31 @@ function notes(rows){
 function mealInfo(m){
  return `<strong>${e(m.title)}</strong><small>${[m.time,m.page?`Pág. ${m.page}`:'',`${m.ingredients.length} ingredientes`].filter(Boolean).map(e).join(' · ')}</small>`;
 }
-export function planner(food,week){
+export function planner(food,week,day=week,today=day){
  const entries=food.plan.filter(x=>x.day>=week&&x.day<=addDays(week,6)).sort((a,b)=>a.day.localeCompare(b.day));
- return `${title('Cardápio da semana','Escolha as refeições e leve só o que falta para o mercado.')}
- <section class="cycle-hero meal-hero"><p class="kicker">Semana selecionada</p><h2>${e(short(week))} a ${e(short(addDays(week,6)))}</h2><div class="meal-actions">${b('Anterior','meal-prev')}${b('Próxima','meal-next')}</div></section>
+ const meals=planned(food,day);
+ const next=upcoming(meals,day,new Date())||meals.find(m=>!m.checked);
+ const market=food.list?.week===week?'meal-market':entries.length?'meal-ingredients':'meal-new';
+ return `${subhead('Cardápio',control(market,market==='meal-new'?'Plus':'shopping-basket',market==='meal-new'?'Cadastrar refeição':'Lista de mercado'))}
+ ${weekPicker(day,'meal-day',[],food)}
+ <div class="row-heading"><h2>${day===today?'Refeições de hoje':e(when(day))}</h2><small>${meals.filter(m=>m.checked).length} de ${meals.length}</small></div>
+ ${meals.map((m,i)=>{
+ const current=m===next;
+ const foods=m.ingredients.map(x=>x.options[x.choice]||x);
+ const desc=m.checked?'Concluída':current?'Próxima refeição':foods[0]?.name;
+ return `<article class="meal-today ${current?'mint':''}"><div class="daily-row">
+ <button class="mobile-row" data-action="meal-edit" data-id="${m.id}">${circle(current?'Salad':['coffee','Utensils','apple','moon'][i%4],current?'pea':i===2?'pink':'lav')}<span class="row-body"><strong>${e(m.title)}</strong><small>${e([m.time,desc].filter(Boolean).join(' · '))}</small></span></button>
+ <label class="tap"><input class="tick" type="checkbox" data-meal-done data-date="${day}" data-id="${m.id}" aria-label="Concluir ${e(m.title)}" ${m.checked?'checked':''}></label></div>
+ ${current?foods.map(x=>`<div class="food-portion"><span>${e(x.name)}</span><strong>${amount(x.amount,x.unit)}</strong></div>`).join(''):''}</article>`;
+ }).join('')||'<p class="empty">Nenhuma refeição planejada para este dia.</p>'}
+ ${entries.length||food.list?.week===week?b('Lista de mercado',market,'primary'):''}
+ <div class="meal-actions week-controls">${b('Anterior','meal-prev')}<small>${e(short(week))} a ${e(short(addDays(week,6)))}</small>${b('Próxima','meal-next')}</div>
  ${b('Importar dieta em PDF','meal-import','secondary')}
  <section class="block"><h2>Refeições planejadas</h2>
  ${entries.length?entries.map(x=>{const m=food.meals.find(v=>v.id===x.meal);return m?`<article class="meal-paper meal-inline"><div><small>${e(when(x.day))}</small>${mealInfo(m)}</div>${b('Retirar','meal-unplan','text-button',`data-date="${x.day}" data-id="${e(m.id)}" aria-label="Retirar ${e(m.title)} de ${e(short(x.day))}"`)}</article>`:'';}).join(''):'<p class="quiet">Nenhuma refeição nessa semana.</p>'}
  ${food.meals.length?b('Planejar refeições','meal-plan','secondary'):''}</section>
- ${entries.length?b('Revisar ingredientes','meal-ingredients','primary'):''}
- ${food.list?.week===week?b('Abrir lista do mercado','meal-market','secondary'):''}
+ ${entries.length&&food.list?.week===week?b('Revisar ingredientes','meal-ingredients','primary'):''}
+
  <section class="block"><h2>Minhas refeições</h2>${food.meals.map(m=>`<article class="meal-paper meal-inline"><div>${mealInfo(m)}</div>${b('Editar','meal-edit','text-button',`data-id="${e(m.id)}" aria-label="Editar ${e(m.title)}"`)}</article>`).join('')}${b('Cadastrar refeição','meal-new','secondary')}</section>
  ${notes(food.notes)}`;
 }
@@ -67,9 +83,9 @@ export function editMeal(m){
  ${m.id?b('Excluir refeição','meal-delete','text-button danger'):''}
  </form>`;
 }
-export function schedule(food,week){
+export function schedule(food,week,day=week){
  return `${title('Planejar refeições','Escolha um dia e marque o que pretende preparar. Se quiser, repita em outros dias.')}
- <form id="meal-plan-form" class="form">${field('Dia do cardápio',`<input type="date" name="day" value="${week}" min="${week}" max="${addDays(week,6)}" required>`)}
+ <form id="meal-plan-form" class="form">${field('Dia do cardápio',`<input type="date" name="day" value="${day}" min="${week}" max="${addDays(week,6)}" required>`)}
  ${food.meals.map(m=>`<label class="meal-paper meal-inline"><div>${mealInfo(m)}</div><input name="meal" type="checkbox" value="${e(m.id)}"></label>`).join('')}
  ${err}${submit('Adicionar ao dia')}</form>`;
 }
@@ -98,9 +114,13 @@ export function market(food){
  const {list}=food;if(!list)return title('Lista do mercado','Nenhuma lista criada.');
  const complete=list.items.filter(x=>x.checked).length;
  const items=list.items.map((x,i)=>({x,i,section:grocerySection(x.name)}));
- return `${title('Lista do mercado',`Semana de ${short(list.week)} · ${complete} de ${list.items.length} comprados`)}
+ return `${subhead('Lista de mercado',control('meal-add-extra','Plus','Adicionar item'))}
+ <section class="basket-total"><div><strong>${complete} de ${list.items.length} itens</strong><small>${short(list.week)} – ${short(addDays(list.week,6))}</small></div>
+ <progress aria-label="Itens comprados" value="${complete}" max="${list.items.length||1}"></progress></section>
  ${sections.map(([section])=>{
-  const group=items.filter(x=>x.section===section);return group.length?`<section class="block"><h2>${section}</h2><ul class="meal-market-items">${group.map(({x,i})=>`<li><label class="meal-paper meal-inline"><div><strong>${e(x.name)}</strong><small>${x.amount?amount(x.amount,x.unit):'Item avulso'}</small></div><input type="checkbox" data-meal-check="${i}" aria-label="Comprado: ${e(x.name)}" ${x.checked?'checked':''}></label></li>`).join('')}</ul></section>`:'';
+  const group=items.filter(x=>x.section===section);
+  return group.length?`<section class="basket-group"><div class="row-heading"><h2>${section}</h2><small>${group.filter(v=>v.x.checked).length} de ${group.length}</small></div>
+ <ul>${group.map(({x,i})=>`<li><label><input class="tick" type="checkbox" data-meal-check="${i}" aria-label="Comprado: ${e(x.name)}" ${x.checked?'checked':''}><span>${e(x.name)}</span><small>${x.amount?amount(x.amount,x.unit):'Item avulso'}</small></label></li>`).join('')}</ul></section>`:'';
  }).join('')}
  <form id="meal-extra-form" class="form">${field('Adicionar item avulso','<input name="extra" maxlength="120" placeholder="Ex.: Café" required>')}${err}${submit('Adicionar item')}</form>`;
 }

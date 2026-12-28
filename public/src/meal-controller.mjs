@@ -8,13 +8,13 @@ const empty=()=>({id:'',title:'',time:'',notes:[],ingredients:[]});
 const str=(d,n)=>String(d.get(n)??'').trim();
 const indexes=(d,n,limit)=>new Set(d.getAll(n).filter(x=>/^\d+$/.test(String(x))).map(Number).filter(i=>i<limit));
 export function makeMeals({get,copy,open,close,render,save,notice,error,today,makeId,current}){
- let week='',draft=null,editDraft=null,busy=false;
+ let day='',week='',draft=null,editDraft=null,busy=false;
  function view(panel,s,d){
-  if(panel==='meals')return ui.planner(s.food,week||weekDates(d)[0]);
+  if(panel==='meals')return ui.planner(s.food,week||weekDates(d)[0],day||d,d);
   if(panel==='meal-import')return ui.importView();
   if(panel==='meal-review')return draft?ui.importReview(draft):ui.importView();
   if(panel==='meal-edit')return ui.editMeal(editDraft??empty());
-  if(panel==='meal-plan')return ui.schedule(s.food,week);
+  if(panel==='meal-plan')return ui.schedule(s.food,week,day);
   if(panel==='meal-ingredients')return ui.reviewList(s.food,week);
   if(panel==='meal-market')return ui.market(s.food);
   return null;
@@ -38,9 +38,11 @@ export function makeMeals({get,copy,open,close,render,save,notice,error,today,ma
  async function action(name,el){
   const {id,date}=el.dataset;
   switch(name){
-   case 'meals':week=weekDates(today())[0];open(name);return;
-   case 'meal-prev':week=addDays(week,-7);render(true);return;
-   case 'meal-next':week=addDays(week,7);render(true);return;
+   case 'meals':day=validDate(date)?date:today();week=weekDates(day)[0];open(name);return;
+   case 'meal-add-extra':document.querySelector('#meal-extra-form input')?.focus();return;
+   case 'meal-day':day=date;render();return;
+   case 'meal-prev':week=addDays(week,-7);day=addDays(day,-7);render(true);return;
+   case 'meal-next':week=addDays(week,7);day=addDays(day,7);render(true);return;
    case 'meal-import':case 'meal-plan':case 'meal-ingredients':case 'meal-market':open(name);return;
    case 'meal-new':case 'meal-edit':
     editDraft=structuredClone(name==='meal-new'?{...empty(),ingredients:[blank()]}:get().food.meals.find(x=>x.id===id)??empty());
@@ -108,13 +110,13 @@ export function makeMeals({get,copy,open,close,render,save,notice,error,today,ma
    if(await save(s,f)){close();notice('Refeição salva');}return;
   }
   if(f.id==='meal-plan-form'){
-   const day=str(d,'day'), ids=new Set(d.getAll('meal'));
-   if(!validDate(day)||day<week||day>addDays(week,6)||!ids.size)return error(f,'Escolha um dia desta semana e pelo menos uma refeição.');
-   const add=s.food.meals.filter(m=>ids.has(m.id)&&!s.food.plan.some(x=>x.day===day&&x.meal===m.id)).map(m=>({day,meal:m.id}));
+   const selected=str(d,'day'), ids=new Set(d.getAll('meal'));
+   if(!validDate(selected)||selected<week||selected>addDays(week,6)||!ids.size)return error(f,'Escolha um dia desta semana e pelo menos uma refeição.');
+   const add=s.food.meals.filter(m=>ids.has(m.id)&&!s.food.plan.some(x=>x.day===selected&&x.meal===m.id)).map(m=>({day:selected,meal:m.id}));
    if(s.food.plan.length+add.length>700)return error(f,'O cardápio atingiu o limite de refeições planejadas.');
    if(!add.length)return error(f,'As refeições selecionadas já estão nesse dia.');
    s.food.plan.push(...add);
-   if(await save(s,f)){close();notice('Refeições adicionadas ao dia');}return;
+   if(await save(s,f)){day=selected;close();notice('Refeições adicionadas ao dia');}return;
   }
   if(f.id==='meal-shopping-form'){
    const {items,unresolved}=weekShopping(s.food,week);
@@ -141,5 +143,12 @@ export function makeMeals({get,copy,open,close,render,save,notice,error,today,ma
   s.food.list.items[i].checked=input.checked;
   if(await save(s)){render();document.querySelector('input[data-meal-check="'+i+'"]')?.focus({preventScroll:true});}else input.checked=!input.checked;
  }
- return {view,action,submit,toggle,leave};
+ async function complete(input){
+  const s=copy();
+  const entry=s.food.plan.find(x=>x.day===input.dataset.date&&x.meal===input.dataset.id);
+  if(!entry)return;
+  entry.done=input.checked;
+  if(await save(s))render();else input.checked=!input.checked;
+ }
+ return {view,action,submit,toggle,leave,complete};
 }

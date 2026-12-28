@@ -1,8 +1,9 @@
+import {quick,schedule} from './mobile.mjs';
 import * as org from './organize.mjs';
 import {makeMeals} from './meal-controller.mjs';
 import {makeWorkouts} from './workout-controller.mjs';
 import * as ov from './organize-ui.mjs';
-import {HAIR,TYPES,REPEATS,keyOf,validDate,validTime,entriesFor,isDue,cycleDue,addDays,moveMonth,weekDates,toMinutes,fromMinutes,scheduleLabel,welcome,normalizeWeekdays,copyPlan,copiesFor,occurs,validCycleEnd} from './domain.mjs';
+import {HAIR,TYPES,REPEATS,keyOf,validDate,validTime,isDue,cycleDue,addDays,moveMonth,weekDates,toMinutes,fromMinutes,scheduleLabel,welcome,normalizeWeekdays,copyPlan,copiesFor,occurs,validCycleEnd} from './domain.mjs';
 import {openStore,KEY} from './storage.mjs';
 import * as view from './ui.mjs';
 import {normalizeLink} from './note-links.mjs';
@@ -17,8 +18,9 @@ const freshId=()=>crypto.randomUUID();
 const date=()=>keyOf();
 const clone=()=>structuredClone(store.data);
 const value=(fd,n)=>String(fd.get(n)??'');
-const privatePanels=new Set(['item','when','date-jump','prefs','group-form','cycle-date','cycle-end','cycle-reminder','copy','note','link-picker','note-scope','inbox','plan','move','priorities','overdue','review','models','model-preview','model-edit','ritual','meal-import','meal-review','meal-edit','meal-plan','meal-ingredients','meal-market','work-import','work-review','work-links','work-detail']);
-let active='today',panel=null,stack=[],selected=date(),month=selected.slice(0,7),mode='week',period=0;
+const privatePanels=new Set(['quick','work-session','item','when','date-jump','prefs','group-form','cycle-date','cycle-end','cycle-reminder','copy','note','link-picker','note-scope','inbox','plan','move','priorities','overdue','review','models','model-preview','model-edit','ritual','meal-import','meal-review','meal-edit','meal-plan','meal-ingredients','meal-market','work-import','work-review','work-links','work-detail']);
+let active='today',panel=null,stack=[],selected=date(),month=selected.slice(0,7),mode='day',period=0;
+let quickDate=date();
 let cycleStart='';
 let item=null,draftWhen=null,groupId=null,pickerMonth=month,showMonth=false,quoteHiddenOn='',highlight='',pendingInstall=null;
 let copySource=null,copyDates=new Set(),note=null;
@@ -35,7 +37,7 @@ async function save(copy,form){
  try{
   const ok=await store.saveLocked(copy);
   if(ok){storageAlert.hidden=true;return true;}
-  const message=store.lastError==='stale'
+  const message=store.lastError==='cycle'?'Confira a data de fim do ciclo.':store.lastError==='stale'
    ?'Outra aba atualizou o Ritmo. Sua alteração não foi salva. Confira os dados atualizados antes de tentar de novo.'
    :'O Ritmo não conseguiu salvar neste navegador. Não feche a tela se precisar copiar o que digitou.';
   showStorage(message);
@@ -45,7 +47,7 @@ async function save(copy,form){
 }
 function cue(s,n){
  const d=keyOf(n);
- return JSON.stringify([d,welcome(n).period,cycleDue(s.cycle,n),entriesFor(s.items,active==='calendar'?selected:d).filter(x=>isDue(active==='calendar'?selected:d,x.endTime||x.time,n)).map(x=>x.id)]);
+ return JSON.stringify([d,welcome(n).period,cycleDue(s.cycle,n),schedule(s,active==='calendar'?selected:d).filter(x=>isDue(active==='calendar'?selected:d,x.endTime||x.time,n)).map(x=>x.id)]);
 }
 const meals=makeMeals({get:()=>store.data,copy:clone,open,close,render,save,notice,error,today:date,makeId:freshId,current:()=>panel});
 const workouts=makeWorkouts({get:()=>store.data,copy:clone,open,close,render,save,notice,error,today:date,makeId:freshId,current:()=>panel});
@@ -66,7 +68,7 @@ function layoutTimeline(){
 function render(focus=false){
  const s=store.data,n=new Date(),d=keyOf(n);
  if(!focus&&gridScroll===null)gridScroll=root.querySelector('.time-view')?.scrollTop??null;
- root.innerHTML=workouts.view(panel,s,d)??(meals.view(panel,s,d))??(panel==='inbox'?ov.inboxView(s,inboxTab,captureSelected,d):
+ root.innerHTML=panel==='alerts'?view.alerts(s,d,n):panel==='quick'?quick():workouts.view(panel,s,d)??(meals.view(panel,s,d))??(panel==='inbox'?ov.inboxView(s,inboxTab,captureSelected,d):
   panel==='plan'?ov.planView(s,planDay,d,planPick):
   panel==='move'?ov.moveView(s,moveTarget.item,moveTarget.day,d,moveDest):
   panel==='overdue'?ov.overdueView(s,d):
@@ -87,14 +89,14 @@ function render(focus=false){
   panel==='group-form'?view.groupForm():
   panel==='hair'?view.hair(s,d):
   panel==='group'?view.group(s,groupId,d):
-  panel==='cycle'?view.cycle(s):
+  panel==='cycle'?view.cycle(s,d):
   panel==='cycle-date'||panel==='cycle-reminder'||panel==='cycle-end'?view.cycleForm(s,d,panel==='cycle-reminder',panel==='cycle-end'?cycleStart:''):
   panel==='install'?view.install(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)):
   active==='calendar'?view.calendar(s,selected,month,d,n,mode,period):
   active==='notes'?notebook.notesList(s,noteFilters):
   active==='routines'?view.routines(s,d,isInstalled()):view.today(s,d,n,quoteHiddenOn===d,ov.todayFocus(s,d),ov.todayTools(s,d)));
- navbar.hidden=privatePanels.has(panel);
- navbar.innerHTML=view.nav(active);
+ navbar.hidden=stack.includes('item')||privatePanels.has(panel)&&!['quick','meal-market','work-detail','work-session'].includes(panel);
+ navbar.innerHTML=view.nav(panel?.startsWith('work')||panel?.startsWith('meal')?'routines':active);
  layoutTimeline();
  renderedCue=cue(s,n);
  if(focus){window.scrollTo(0,0);root.focus({preventScroll:true});}
@@ -134,7 +136,7 @@ function openItem(next,occurrence){
 function captureItem(){
  const f=root.querySelector('#item-form'),fd=new FormData(f);
  const g=value(fd,'group');
- item={...item,title:value(fd,'title'),group:g,type:value(fd,'type'),repeat:value(fd,'repeat'),weekdays:normalizeWeekdays(fd.getAll('weekday').map(Number)),stage:g==='cuidado'?value(fd,'stage'):'',steps:stepsFrom(value(fd,'steps'))};
+ item={...item,workout:value(fd,'workout'),title:value(fd,'title'),group:g,type:value(fd,'type'),repeat:value(fd,'repeat'),weekdays:normalizeWeekdays(fd.getAll('weekday').map(Number)),stage:g==='cuidado'?value(fd,'stage'):'',steps:stepsFrom(value(fd,'steps'))};
 }
 function currentDuration(){
  const start=toMinutes(draftWhen.time),end=toMinutes(draftWhen.endTime);
@@ -226,11 +228,28 @@ document.addEventListener('click',async ev=>{
  const el=ev.target.closest('button[data-action],button[data-nav]');if(!el||saving)return;
  if(el.dataset.nav){main(el.dataset.nav);return;}
  const {action,id,date:key,time,group,stage,dir}=el.dataset;
+ if(action==='quick'){
+  if(panel!=='quick'){quickDate=!panel&&active==='calendar'?selected:date();open('quick');}
+  return;
+ }
+ if(action==='quick-calendar'){mode='day';setDay(quickDate,false);main('calendar');return;}
+ if(action==='schedule-workout'){
+  if(stack.includes('item')){close();return;}
+  const w=store.data.workouts.routine.find(x=>x.id===id);
+  if(w)openItem({title:w.title.slice(0,100),workout:w.id,date:date(),time:'',endTime:'',type:'task',repeat:'once',group:'pessoal',stage:''});
+  return;
+ }
+ if(action==='show-training'){
+  captureItem();
+  if(item.workout)await workouts.action('work-open',{dataset:{id:item.workout}});
+  return;
+ }
  if(action==='workouts'||action.startsWith('work-')){await workouts.action(action,el);return;}
  if(action==='meals'||action.startsWith('meal-')){await meals.action(action,el);return;}
  const s=store.data;
  switch(action){
   case 'back': {const returning=panel==='link-picker'||panel==='note-scope';if(privatePanels.has(panel)&&store.lastError==='stale'&&store.refresh())storageAlert.hidden=true;close();if(returning)showNoteCheck();break;}
+  case 'alerts':open('alerts');break;
   case 'preferences':open('prefs');break;
   case 'pick-priorities':open('priorities');break;
   case 'open-overdue':open('overdue');break;
@@ -299,7 +318,7 @@ document.addEventListener('click',async ev=>{
   case 'picker-month':switchPickerMonth(Number(dir));break;
   case 'new':case 'new-slot':{
    const anchor=time||'',endTime=anchor?fromMinutes(toMinutes(anchor)+30):'';
-   openItem({title:stage?HAIR.find(x=>x.id===stage).name+' capilar':'',date:key||date(),time:anchor,endTime,repeat:'once',group:group||'pessoal',type:'reminder',stage:stage||''});
+   openItem({title:stage?HAIR.find(x=>x.id===stage).name+' capilar':'',date:key||(panel==='quick'?quickDate:date()),time:anchor,endTime,repeat:'once',group:group||'pessoal',type:el.dataset.kind||'reminder',stage:stage||''});
    break;
   }
   case 'edit':{const i=s.items.find(x=>x.id===id);if(i)openItem(i,el.dataset.occurrence);break;}
@@ -371,14 +390,32 @@ document.addEventListener('click',async ev=>{
 });
 root.addEventListener('input',ev=>{
  const el=ev.target;
+ if(el.form?.id==='cycle-date-form'&&el.name==='date')el.form.elements.end.min=el.value||'2000-01-01';
  if(el.id==='link-search'){linkQuery=el.value;root.querySelector('#link-results').innerHTML=notebook.activityChoices(store.data,linkQuery,note.link?.activityId);}
  if(el.id==='notes-search'){noteFilters.query=el.value;refreshNotes();}
  if(panel==='prefs'&&el.name==='name'){
   for(const n of root.querySelectorAll('[data-greeting-hour]'))n.textContent=welcome(new Date(2026,5,16,Number(n.dataset.greetingHour)),el.value.trim()).greeting;
  }
 });
+// Some mobile date pickers allow typing outside the native min/max range.
+function checkPeriod(form,changed){
+ const end=form.elements.end,start=form.elements.date?.value||cycleStart,today=date();
+ end.max=today;
+ end.min=start||'2000-01-01';
+ if(form.elements.date)form.elements.date.max=today;
+ if(end.value&&!validCycleEnd(start,end.value,today)){
+  error(form,'O fim deve estar entre a data de início e hoje.');
+  // Reject the selection immediately. Never silently clear an existing end.
+  if(changed)end.value=end.dataset.lastValid??end.defaultValue;
+  return false;
+ }
+ end.dataset.lastValid=end.value;
+ form.querySelector('.form-error').hidden=true;
+ return true;
+}
 root.addEventListener('change',async ev=>{
  const el=ev.target;
+ if(['cycle-date-form','cycle-end-form'].includes(el.form?.id))checkPeriod(el.form,true);
  if(el.name==='scope'&&panel==='note-scope'){
   const field=root.querySelector('#note-scope-day'),day=field.querySelector('input');
   field.hidden=el.value!=='day';day.disabled=field.hidden;
@@ -402,6 +439,11 @@ root.addEventListener('change',async ev=>{
  if(panel==='when'&&el.name==='time'){
   applyStart(el.value);root.querySelector('#when-form').elements.endTime.value=draftWhen.endTime;updateWhenSummary();
  }else if(panel==='when'&&el.name==='endTime'){draftWhen.endTime=el.value;updateWhenSummary();}
+ if(saving&&el.matches('[data-meal-done],[data-set-index],[data-meal-check],[data-work-check],[data-action="toggle"],[data-action="ritual-step"]')){
+  el.checked=!el.checked;return;
+ }
+ if(el.dataset.mealDone!==undefined){if(!saving)await meals.complete(el);return;}
+ if(el.dataset.setIndex!==undefined){if(!saving)await workouts.markSet(el);return;}
  if(el.dataset.workCheck!==undefined){if(!saving)await workouts.toggle(el);return;}
  if(el.dataset.mealCheck!==undefined){if(!saving)await meals.toggle(el);return;}
  if(el.dataset.action!=='toggle'||saving)return;
@@ -419,6 +461,7 @@ root.addEventListener('submit',async ev=>{
  if(f.id.startsWith('work-')){await workouts.submit(f,fd,copy);return;}
  if(f.id.startsWith('meal-')){await meals.submit(f,fd,copy);return;}
  const key=value(fd,'date'),time=value(fd,'time');let message;
+ if(['cycle-date-form','cycle-end-form'].includes(f.id)&&!checkPeriod(f,false))return;
  if(f.id==='priority-form'){
   if(!org.setPriorities(copy,date(),fd.getAll('priority')))return error(f,'Marque no máximo 3 atividades.');
   if(await save(copy,f)){close();notice('Prioridades salvas');}return;
@@ -428,7 +471,7 @@ root.addEventListener('submit',async ev=>{
   if(!title||title.length>100)return error(f,'Escreva sua ideia em até 100 caracteres.');
   if(copy.inbox.length>=200)return error(f,'Organize um item antes de adicionar outro. O limite é 200.');
   copy.inbox.unshift({id:freshId(),text:title,createdAt:Date.now()});
-  if(await save(copy,f)){render();root.querySelector('#capture-form input')?.focus({preventScroll:true});notice('Anotação guardada');}return;
+  if(await save(copy,f)){if(panel==='quick')close();else render();root.querySelector('#capture-form input')?.focus({preventScroll:true});notice('Anotação guardada');}return;
  }
  if(f.id==='move-form'){
   const dest=value(fd,'dest'),resolved=dest==='custom'?key:dest;
@@ -567,9 +610,13 @@ root.addEventListener('submit',async ev=>{
 root.addEventListener('keydown',ev=>{
  if(panel==='note'&&ev.target.name==='check'&&ev.key==='Enter'){ev.preventDefault();addCheck();}
 });
+setInterval(()=>{if(panel==='work-session'&&!document.hidden)workouts.tick();},1000);
 function tick(){
  if(document.hidden||panel||saving||document.activeElement?.matches('button,input,select'))return;
- const n=new Date();if(cue(store.data,n)!==renderedCue)render();
+ const n=new Date();
+ if(cue(store.data,n)!==renderedCue)render();
+ const clock=root.querySelector('.now-line time');
+ if(clock)clock.textContent=n.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 }
 document.addEventListener('visibilitychange',tick);setInterval(tick,15000);
 if(store.readError)showStorage('O Ritmo não conseguiu abrir seus dados locais. Feche as outras abas e reabra. Não limpe os dados.');

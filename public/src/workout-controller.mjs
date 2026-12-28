@@ -1,8 +1,9 @@
 import {readWorkoutPdf} from './workout-pdf.mjs';
-import {safeExerciseUrl,WORKOUT_LIMIT} from './workouts.mjs';
+import {safeExerciseUrl,WORKOUT_LIMIT,setRows,restSeconds,recordSet} from './workouts.mjs';
 import * as ui from './workout-ui.mjs';
 
 export function makeWorkouts({get,copy,open,close,render,save,notice,error,today,makeId,current}){
+ let index=0,started=0,restUntil=0,sessionDay='';
  let target='',exerciseId='',draft=null,busy=false;
  function find(s){return s.workouts.routine.find(w=>w.id===target);}
  function view(panel,s,d){
@@ -10,7 +11,8 @@ export function makeWorkouts({get,copy,open,close,render,save,notice,error,today
    case 'workouts':return ui.home(s.workouts,d);
    case 'work-import':return ui.importer();
    case 'work-review':return draft?ui.review(draft):ui.importer();
-   case 'work-detail':return ui.detail(find(s),d,s.workouts.sessions.find(x=>x.routine===target&&x.day===d));
+   case 'work-detail':return ui.detail(find(s),d,s.workouts.sessions.find(x=>x.routine===target&&x.day===d),s.workouts.sessions.filter(x=>x.routine===target));
+   case 'work-session':return ui.session(find(s),index,s.workouts.sessions.find(x=>x.routine===target&&x.day===d),started,restUntil);
    case 'work-links':{
     const ex=find(s)?.exercises.find(x=>x.id===exerciseId);return ex?ui.editLinks(ex):ui.home(s.workouts,d);
    }
@@ -23,8 +25,21 @@ export function makeWorkouts({get,copy,open,close,render,save,notice,error,today
    case 'workouts':case 'work-import':open(name);return;
    case 'work-open':target=el.dataset.id;open('work-detail');return;
    case 'work-edit-links':exerciseId=el.dataset.id;open('work-links');return;
+   case 'work-history':{
+    const history=document.querySelector('#work-history');
+    if(history){history.open=true;history.scrollIntoView({block:'center'});}return;
+   }
+   case 'work-start':{
+    const w=find(get());if(!w)return;
+    const session=get().workouts.sessions.find(x=>x.routine===target&&x.day===today());
+    index=el.dataset.index===undefined?Math.max(0,w.exercises.findIndex(x=>!session?.completed.includes(x.id))):Number(el.dataset.index);
+    sessionDay=today();started=Date.now();restUntil=0;open('work-session');return;
+   }
+   case 'work-next':index++;restUntil=0;render(true);return;
+   case 'work-prev':index--;restUntil=0;render(true);return;
    case 'work-delete':{
     const s=copy();if(!find(s)||!confirm('Excluir este treino e os registros dele neste aparelho?'))return;
+    for(const i of s.items)if(i.workout===target)delete i.workout;
     s.workouts.routine=s.workouts.routine.filter(w=>w.id!==target);
     s.workouts.sessions=s.workouts.sessions.filter(w=>w.routine!==target);
     if(await save(s)){close();notice('Treino excluído');}
@@ -69,17 +84,24 @@ export function makeWorkouts({get,copy,open,close,render,save,notice,error,today
    if(await save(s,form)){close();notice('Links atualizados');}
   }
  }
- async function toggle(input){
-  const s=copy(),w=find(s),id=input.dataset.workCheck,d=today();if(!w?.exercises.some(x=>x.id===id))return;
-  let session=s.workouts.sessions.find(x=>x.routine===target&&x.day===d);
-  if(!session){session={routine:target,day:d,completed:[]};s.workouts.sessions.push(session);}
-  const checked=new Set(session.completed);
-  if(input.checked)checked.add(id);else checked.delete(id);
-  session.completed=[...checked];
-  s.workouts.sessions=s.workouts.sessions.filter(x=>x.completed.length);
-  if(s.workouts.sessions.length>600)s.workouts.sessions.splice(0,s.workouts.sessions.length-600);
-  if(await save(s)){render();for(const el of document.querySelectorAll('[data-work-check]'))if(el.dataset.workCheck===id)el.focus({preventScroll:true});}
-  else input.checked=!input.checked;
+ async function record(input,partial){
+  const s=copy(),w=find(s),d=today();
+  const ex=partial?w?.exercises[index]:w?.exercises.find(x=>x.id===input.dataset.workCheck);
+  if(!ex||partial&&sessionDay!==d){
+   input.checked=!input.checked;notice('Volte à ficha e abra o treino de hoje.');return;
+  }
+  const set=partial?Number(input.dataset.setIndex):undefined;
+  if(!recordSet(s.workouts,w,ex,d,input.checked,set)||!await save(s)){
+   input.checked=!input.checked;return;
+  }
+  if(partial)restUntil=input.checked?Date.now()+restSeconds(setRows(ex)[set].rest)*1000:0;
+  render();
+  document.querySelector(partial?`[data-set-index="${set}"]`:`[data-work-check="${ex.id}"]`)?.focus({preventScroll:true});
  }
- return {view,action,submit,toggle,leave};
+ function tick(){
+  const time=document.querySelector('[data-elapsed]'),rest=document.querySelector('[data-rest]');
+  if(time)time.textContent=ui.clock(Date.now()-started);
+  if(rest)rest.textContent=ui.clock(restUntil-Date.now());
+ }
+ return {view,action,submit,toggle:input=>record(input,false),markSet:input=>record(input,true),leave,tick};
 }

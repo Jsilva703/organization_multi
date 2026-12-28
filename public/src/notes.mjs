@@ -1,3 +1,4 @@
+import {header,icon as glyph} from './mobile.mjs';
 import {humanDate,occurs,validDate,TYPES,repeatLabel} from './domain.mjs';
 import {notesForActivity} from './note-links.mjs';
 import {e} from './ui.mjs';
@@ -15,10 +16,10 @@ const icon=(key)=>`<img class="icon" src="./assets/${key}.svg" alt="">`;
 const noteTitle=(name,kicker,body)=>`<div class="kicker">${e(kicker)}</div><h1>${e(name)}</h1><p class="quiet">${e(body)}</p>`;
 export function notesList(s,filters){
  const tags=[...new Set(s.notes.map(n=>n.tag).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
- return `<header class="notes-head"><div>${noteTitle('Notas','Ritmo / Caderno','Ideias, listas e coisas pra lembrar.')}</div><button class="plus" data-action="new-note" aria-label="Nova nota">${icon('IconePlusPaper24')}</button></header>
- <label class="notes-search"><span class="sr-only">Buscar notas</span><input id="notes-search" type="search" placeholder="Buscar por texto, checklist ou etiqueta" value="${e(filters.query)}"></label>
+ return `${header('Notas','Seu caderno','new-note','Plus','Nova nota')}
+ <label class="notes-search"><span class="sr-only">Buscar notas</span><input id="notes-search" type="search" placeholder="Buscar nas notas" value="${e(filters.query)}"></label>
  <div class="notes-filters" aria-label="Tipo de nota">${[['all','Todas'],['loose','Avulsas'],['linked','Vinculadas'],['pinned','Favoritas']].map(([id,label])=>`<button class="text-button filter-chip" data-action="notes-filter" data-filter="${id}" aria-pressed="${id==='pinned'?filters.pinned:!filters.pinned&&filters.scope===id}">${label}</button>`).join('')}
- <label><span class="sr-only">Filtrar por etiqueta</span><select id="notes-tag"><option value="">Toda etiqueta</option>${tags.map(t=>`<option value="${e(t)}" ${filters.tag===t?'selected':''}>${e(t)}</option>`).join('')}</select></label></div>
+ <label ${tags.length?'':'hidden'}><span class="sr-only">Filtrar por etiqueta</span><select id="notes-tag"><option value="">Toda etiqueta</option>${tags.map(t=>`<option value="${e(t)}" ${filters.tag===t?'selected':''}>${e(t)}</option>`).join('')}</select></label></div>
  <section id="note-results" aria-label="Resultados de notas">${noteResults(s,filters)}</section>`;
 }
 export function noteResults(s,filters){
@@ -26,15 +27,19 @@ export function noteResults(s,filters){
  if(!matches.length)return s.notes.length
   ?'<div class="empty"><strong>Nenhuma nota encontrada</strong><p>Tente mudar o texto ou remover um filtro.</p></div>'
   :`<div class="notes-empty"><span class="route-mark lilac">${icon('NoteActive')}</span><strong>Seu caderno começa aqui</strong><p>Guarde uma ideia ou monte uma lista de coisas a fazer.</p><button class="secondary" data-action="new-note">Criar primeira nota</button></div>`;
- return `<div class="note-grid">${matches.map(n=>{
+ return `<div class="note-grid">${matches.map((n,index)=>{
   const done=n.checks.filter(c=>c.done).length;
-  const summary=(n.body.trim()||n.checks.map(c=>c.text).join(' · ')).slice(0,145);
-  return `<button class="note-card ${n.pinned?'pinned':''}" data-action="open-note" data-id="${e(n.id)}">
-   <span class="note-card-top">${n.tag?`<span class="note-tag">${e(n.tag)}</span>`:'<span></span>'}${n.pinned?'<small>Favorita</small>':''}</span>
-   <strong>${e(n.title||'Sem título')}</strong>${summary?`<span class="note-summary">${e(summary)}</span>`:''}
-   <span class="note-link-label">${n.link?e(linkLabel(n.link,s.items.find(i=>i.id===n.link.activityId))):'Avulsa'}</span>
-   ${n.checks.length?`<small class="note-count">${done} de ${n.checks.length} concluídos</small>`:''}
-  </button>`;
+  const first=!index||matches[index-1].pinned!==n.pinned;
+  const group=n.pinned?'Fixadas':'Recentes';
+  const count=matches.filter(v=>v.pinned===n.pinned).length;
+  return `${first?`<div class="row-heading"><h2>${group}</h2><small>${count} ${count===1?'nota':'notas'}</small></div>`:''}
+  <button class="note-card ${n.pinned?(index%2?'mint':'lav'):''}" data-action="open-note" data-id="${e(n.id)}">
+  <span class="note-card-top"><strong>${e(n.title||'Sem título')}</strong>${n.pinned?glyph('pin'):glyph('ChevronRight')}</span>
+  ${n.body.trim()?`<span class="note-summary">${e(n.body.slice(0,145))}</span>`:''}
+  ${n.checks.slice(0,3).map(x=>`<span class="mini-check ${x.done?'checked':''}">${e(x.text)}</span>`).join('')}
+  ${n.checks.length?`<small>${done} de ${n.checks.length} concluídos</small>`:''}
+  ${n.tag?`<span class="note-tag">${e(n.tag)}</span>`:''}
+  ${n.link?`<span class="note-link-label">${glyph('calendar-days')} ${e(linkLabel(n.link,s.items.find(i=>i.id===n.link.activityId)))}</span>`:''}</button>`;
  }).join('')}</div>`;
 }
 export function noteEditor(n,s={items:[]}){

@@ -1,8 +1,9 @@
-import {HAIR,REPEATS,TYPES,entriesFor,monthGrid,moveMonth,dateOf,humanDate,capital,isDue,cycleDue,nextHair,occurs,welcome,nextTimed,weekDates,dateLabel,scheduleLabel,timeline,fromMinutes,toMinutes,freeSuggestions,hasOverlap,WEEKDAYS,repeatLabel} from './domain.mjs';
-export const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+import {keyOf,validCycleEnd,HAIR,REPEATS,TYPES,entriesFor,monthGrid,moveMonth,dateOf,humanDate,capital,isDue,cycleDue,nextHair,occurs,welcome,weekDates,dateLabel,scheduleLabel,timeline,fromMinutes,toMinutes,freeSuggestions,hasOverlap,WEEKDAYS,repeatLabel} from './domain.mjs';
+import {e,icon,header,week,route as mobileRoute,planned,schedule,upcoming,destination,agendaRows} from './mobile.mjs';
+export {e} from './mobile.mjs';
 const ico=(n)=>`<img class="icon" src="./assets/${n}.svg" alt="">`;
 const btn=(title,action,cl='primary',data='')=>`<button type="button" class="${cl}" data-action="${action}" ${data}>${e(title)}</button>`;
-export const nav=view=>[['today','Hoje','Home'],['calendar','Calendário','Cal'],['routines','Rotinas','Repeat'],['notes','Notas','Note']].map(([id,t,i])=>`<button data-nav="${id}" ${id===view?'aria-current="page"':''}><span>${ico(i==='Note'?(id===view?'NoteActive':'Note'):'Icone'+i+(id===view?'Purple21':'Sub21'))}</span>${t}</button>`).join('');
+export const nav=view=>[['today','Hoje','House'],['calendar','Agenda','CalendarDays'],['quick'],['routines','Rotinas','LayoutGrid'],['notes','Notas','NotebookPen']].map(([id,title,key])=>id==='quick'?`<button data-action="quick" class="nav-add" aria-label="Adicionar">${icon('Plus')}</button>`:`<button data-nav="${id}" ${id===view?'aria-current="page"':''}>${icon(key)}${title}</button>`).join('');
 const long=d=>capital(humanDate(d,{weekday:'long',day:'numeric',month:'long'}));
 const stamp=(date,time,d)=>[date===d?'Hoje':capital(humanDate(date)),time].filter(Boolean).join(' · ');
 const done=(s,i,d)=>(s.completed[i.id]??[]).includes(d);
@@ -22,14 +23,37 @@ function items(s,all,d,now){
  }).join('')}</ul>`:'';
 }
 export function today(s,d,now,hideQuote=false,focusSection="",toolsSection=""){
- const all=entriesFor(s.items,d), completed=all.filter(i=>done(s,i,d)).length, next=nextHair(s.items,s.completed,d), imminent=nextTimed(s.items,s.completed,d,now);
- const words=welcome(now,s.prefs?.name);
- return `<header class="screen-head welcome-head"><div class="kicker">Ritmo / Hoje</div><button class="soft-icon" data-action="preferences" aria-label="Configurações">${ico('Settings')}</button><h1>${e(words.greeting)}</h1><p>${e(long(d))}</p></header>
- ${s.prefs?.showQuote!==false&&!hideQuote?`<section class="welcome-quote ${words.period}"><div class="kicker">No seu ritmo</div><p>${e(words.quote)}</p>${ico('IlustracaoRitmoEmOrbita')}<button class="quote-close" data-action="hide-quote" aria-label="Ocultar frase por hoje">${ico('Dismiss')}</button></section>`:''}
- ${imminent?`<button class="route next-time" data-action="${imminent.steps?.length?'open-ritual':'edit'}" data-id="${e(imminent.id)}" data-occurrence="${e(d)}"><span class="route-mark lime">${ico('Clock')}</span><span class="route-text"><span class="kicker">Próximo horário</span><strong>${e(imminent.title)}</strong><small>${e(scheduleLabel(imminent)+' · '+groupName(s,imminent.group))}</small></span>${ico('IconeChevPurple18')}</button>`:`<div class="route next-time"><span class="route-mark lime">${ico('Clock')}</span><span class="route-text"><span class="kicker">Agenda de hoje</span><strong>${all.length?'Sem mais horários hoje':'Nenhum horário marcado'}</strong><small>Planeje quando quiser.</small></span></div>`}
+ const all=schedule(s,d),completed=all.filter(i=>i.checked).length,next=nextHair(s.items,s.completed,d),imminent=upcoming(all,d,now);
+ const words=welcome(now,s.prefs?.name), meals=planned(s.food,d);
+ const meal=upcoming(meals,d,now)||meals.find(m=>!m.checked);
+ const pending=all.filter(i=>!i.checked);
+ const earlier=all.filter(i=>i.checked);
+ const featured=imminent||pending[0];
+ const afterTraining=featured?.training&&featured===pending[0]&&pending.length>1;
+ const length=featured?.endTime?toMinutes(featured.endTime)-toMinutes(featured.time):0;
+ const workoutSummary=featured?.training?[featured.training.title,length?length+' min':''].filter(Boolean).join(' · '):'';
+ const reminders=pending.filter(i=>i.type==='reminder');
+ const due=reminders.some(i=>isDue(d,i.time,now))||cycleDue(s.cycle,now);
+ const cta=featured?.training?'Ver treino':featured?.meal?'Ver refeição':featured?.steps?.length?'Ver ritual':'Ver atividade';
+ const mealText=meal?.title||(meals.length?'Tudo feito':'Cardápio');
+ return `${header(words.greeting,long(d),'alerts','Bell','Avisos e configurações',due?'data-due':'')}
+ <button class="focus-card" ${featured?destination(featured,d,true):'data-action="quick"'}>
+ ${ico('IlustracaoRitmoEmOrbita')}
+ <span class="kicker">${featured?'A seguir'+(featured.time?'　·　'+featured.time:''):'Seu dia'}</span>
+ <strong>${e(featured?.title||(all.length?'Tudo em dia!':'Vamos planejar?'))}</strong>
+ <small>${e(workoutSummary|| (featured?.meal?'Cardápio':featured?scheduleLabel(featured):'No seu ritmo'))}</small>
+ <span class="focus-cta">${featured?cta:'Adicionar'} ${icon('ArrowRight')}</span></button>
+ <div class="duo">
+ <button class="lav" data-action="open-calendar"><span>${icon('ListChecks')} Atividades</span><strong>${completed} de ${all.length}</strong><progress aria-label="Progresso do dia" value="${completed}" max="${all.length||1}"></progress></button>
+ <button class="mint" data-action="meals"><span>${icon('Salad')}${icon('ArrowUpRight')}</span><strong>${e(mealText)}</strong><small>${meal?.time?meal.time+' · ':''}${meals.length?'Cardápio':'Planejar refeições'}</small></button>
+ </div>
  ${cycleDue(s.cycle,now)?`<button class="personal-alert" data-action="cycle">${ico('IconeBellPurple22')} Ver seu lembrete pessoal ${ico('IconeChevPurple18')}</button>`:''}
+ <section><div class="row-heading"><h2>${afterTraining?'Depois do treino':'Tarefas do dia'}</h2><button class="text-button" data-action="open-calendar">Ver agenda ${icon('ChevronRight')}</button></div>
+ ${agendaRows(s,afterTraining?pending.slice(1):pending,d,now)||empty(all.length?'Todas concluídas':'Seu dia começa aqui','Use o botão + para planejar.')}
+ ${afterTraining?`<details class="completed"><summary>Concluir ou editar o treino de hoje</summary>${agendaRows(s,[featured],d,now)}</details>`:''}
+ ${earlier.length?`<details class="completed"><summary>Concluídas (${earlier.length})</summary>${agendaRows(s,earlier,d,now)}</details>`:''}</section>
  ${focusSection}
- <section class="block"><div class="section-head"><div><h2>Tarefas do dia</h2><div class="day-progress"><span>${completed} de ${all.length} concluídas</span><progress value="${completed}" max="${all.length||1}" aria-label="Progresso do dia"></progress></div></div>${createButton(d)}</div>${items(s,all,d,now)||empty('Seu dia começa aqui','Adicione uma tarefa ou um lembrete com o botão +.')}</section>
+ ${s.prefs?.showQuote!==false&&!hideQuote?`<section class="welcome-quote ${words.period}"><div class="kicker">No seu ritmo</div><p>${e(words.quote)}</p>${ico('IlustracaoRitmoEmOrbita')}<button class="quote-close" data-action="hide-quote" aria-label="Ocultar frase por hoje">${ico('Dismiss')}</button></section>`:''}
  ${toolsSection}
  <section class="block"><button class="secondary" data-action="open-calendar">Ver agenda de hoje</button><div class="tinted today-routine">${route('Cronograma capilar',next?`${stamp(next.occurrence,next.time,d)} · ${HAIR.find(x=>x.id===next.stage).name}`:'Escolha uma etapa para começar','IconeSparkPurple20','paper','hair')}</div></section>`;
 }
@@ -41,40 +65,49 @@ function monthCells(s,month,selected,today,picker=false){
  const copy=selected instanceof Set;
  return `<div class="calendar-grid">${weekday.map(x=>`<span class="weekday">${x}</span>`).join('')}
  ${monthGrid(month).map(k=>{
- const count=s.items.reduce((n,i)=>n+Number(occurs(i,k)),0),on=copy?selected.has(k):k===selected;
+ const count=s.items.reduce((n,i)=>n+Number(occurs(i,k)),0)+(picker?0:planned(s.food,k).length),on=copy?selected.has(k):k===selected;
  return `<button type="button" class="${k.startsWith(month)?'':'outside'} ${on?'selected':''} ${count?'marked':''}" data-action="${copy?'copy-day':picker?'pick-day':'day'}" data-date="${e(k)}" aria-pressed="${on}" ${k===today?'aria-current="date"':''} aria-label="${e(long(k))}${count?', '+count+' atividades':''}"><span>${dateOf(k).getDate()}</span></button>`;}).join('')}</div>`;
 }
 function weekStrip(s,day,action='day'){
  return `<div class="week-strip" aria-label="Dias da semana">${weekDates(day).map((d,i)=>{
- const count=s.items.filter(x=>occurs(x,d)).length;
+ const count=s.items.filter(x=>occurs(x,d)).length+planned(s.food,d).length;
  return `<button type="button" data-action="${action}" data-date="${d}" aria-pressed="${d===day}" aria-label="${e(long(d))}${count?', '+count+' atividades':''}"><small>${weekday[i]}</small><strong>${dateOf(d).getDate()}</strong>${count?'<span class="day-dot"></span>':''}</button>`;}).join('')}</div>`;
 }
 const shade=id=>id==='casa'?'green':id==='cuidado'?'care':'personal';
 function timeGrid(s,days,selected,now){
- const perDay=days.map(d=>entriesFor(s.items,d)), start=8*60, end=21*60;
+ const perDay=days.map(d=>schedule(s,d)), start=8*60, end=21*60;
  const spans=perDay.map(timeline);
  const clocks=Array.from({length:(end-start)/60},(_,i)=>start+i*60);
  function entry(s,item,date){
- return `<button class="event-block ${shade(item.item.group)}" type="button" data-event="true" data-start="${item.start}" data-end="${item.end}" data-lane="${item.lane}" data-lanes="${item.lanes}" data-action="${item.item.steps?.length?'open-ritual':'edit'}" data-id="${e(item.item.id)}" data-occurrence="${e(date)}" aria-label="${e(item.item.title+', '+scheduleLabel(item.item)+', '+groupName(s,item.item.group))}"><strong>${e(item.item.title)}</strong><small>${e(scheduleLabel(item.item))}${days.length===1?' · '+e(groupName(s,item.item.group)):''}</small></button>`;
+ return `<button class="event-block ${shade(item.item.group)}" type="button" data-event="true" data-start="${item.start}" data-end="${item.end}" data-lane="${item.lane}" data-lanes="${item.lanes}" ${destination(item.item,date)} aria-label="${e(item.item.title+', '+scheduleLabel(item.item)+', '+(item.item.meal?'Alimentação':groupName(s,item.item.group)))}"><strong>${e(item.item.title)}</strong><small>${e(scheduleLabel(item.item))}${days.length===1?' · '+e(groupName(s,item.item.group)):''}</small></button>`;
  }
  return `<div class="time-calendar ${days.length>1?'three':'one'}">
  ${days.length>1?`<div class="time-headers"><span></span>${days.map(d=>`<button data-action="open-day" data-date="${d}" class="${d===selected?'focused':''}">${e(dateLabel(d).split(' de ')[0])}</button>`).join('')}</div>`:''}
  <div class="time-view" aria-label="Agenda por horário"><div class="time-labels">${clocks.map(m=>`<span>${fromMinutes(m)}</span>`).join('')}</div>
  ${days.map((d,j)=>`<div class="time-lane ${d===selected?'focused':''}"><div class="hour-slots">${clocks.map(m=>`<button data-action="new-slot" data-date="${d}" data-time="${fromMinutes(m)}" aria-label="${e('Adicionar às '+fromMinutes(m)+', '+long(d))}"><span>+ ${fromMinutes(m)}</span></button>`).join('')}</div>
  ${spans[j].filter(x=>x.start<end&&x.end>start).map(x=>entry(s,{...x,start:Math.max(start,x.start),end:Math.min(end,x.end)},d)).join('')}</div>`).join('')}</div></div>
- ${perDay.flat().some(i=>i.time&&(toMinutes(i.time)<start||toMinutes(i.time)>=end))?`<section class="block"><h2>Fora da grade (08h–21h)</h2>${days.map((d,j)=>{const outside=perDay[j].filter(i=>i.time&&(toMinutes(i.time)<start||toMinutes(i.time)>=end));return outside.length?`<div class="quiet">${e(long(d))}</div>${items(s,outside,d,now)}`:'';}).join('')}</section>`:''}`;
+ ${perDay.flat().some(i=>i.time&&(toMinutes(i.time)<start||toMinutes(i.time)>=end))?`<section class="block"><h2>Fora da grade (08h–21h)</h2>${days.map((d,j)=>{const outside=perDay[j].filter(i=>i.time&&(toMinutes(i.time)<start||toMinutes(i.time)>=end));return outside.length?`<div class="quiet">${e(long(d))}</div>${agendaRows(s,outside,d,now)}`:'';}).join('')}</section>`:''}`;
 }
 export function calendar(s,selected,month,d,now,mode='month',period=0){
- const all=entriesFor(s.items,selected), days=mode==='week'?weekDates(selected).slice(period,period+3):[selected];
+ const days=mode==='week'?weekDates(selected).slice(period,period+3):[selected];
  const title=mode==='month'?monthHeading(month):mode==='week'?e(humanDate(days[0],{day:'numeric'}))+' a '+e(humanDate(days.at(-1))):long(selected);
  const actions=`<div class="calendar-toolbar"><button class="date-jump" data-action="jump-date">${ico('IconeCalPurple21')}<strong>${e(title)}</strong></button><div><button class="text-button" data-action="go-today">Hoje</button><button class="icon-button" data-action="period" data-dir="-1" aria-label="Anterior">${ico('IconeBackPurple20')}</button><button class="icon-button" data-action="period" data-dir="1" aria-label="Próximo">${ico('IconeChevPurple19')}</button></div></div>`;
- const untimed=all.filter(i=>!i.time);
- return `${heading('Calendário','Veja seus horários ou planeje um novo dia.',selected)}
+ const dayItems=schedule(s,selected);
+ const switcher=`<div class="view-switch" aria-label="Visão do calendário">${modes.map(([key,text])=>`<button data-action="calendar-mode" data-mode="${key}" aria-pressed="${mode===key}">${text}</button>`).join('')}</div>`;
+ if(mode==='day')return `${header('Agenda',monthHeading(month),'new','Plus','Nova atividade',`data-date="${selected}"`)}
+ ${week(selected,'day',s.items,s.food)}${switcher}
+ <div class="row-heading"><button class="day-jump" data-action="jump-date">${selected===d?'Hoje, ':''}${humanDate(selected,{day:'numeric',month:'short'})}</button><small>${dayItems.length} ${dayItems.length===1?'atividade':'atividades'}</small></div>
+ ${agendaRows(s,dayItems,selected,now,true)||empty('Nada marcado','Toque em + para criar uma atividade.')}
+ ${actions}<button class="secondary org-entry" data-action="open-plan">Planejar semana</button>
+ <details class="day-grid"><summary>Grade de horários</summary>${timeGrid(s,[selected],selected,now)}</details>
+ <p class="quiet">Os registros do ciclo não aparecem no calendário.</p>`;
+ const untimed=dayItems.filter(i=>!i.time);
+ return `${header('Agenda',monthHeading(month),'new','Plus','Nova atividade',`data-date="${selected}"`)}
  <button class="secondary org-entry" data-action="open-plan">Planejar semana</button>
- <div class="view-switch" aria-label="Visão do calendário">${modes.map(([key,text])=>`<button data-action="calendar-mode" data-mode="${key}" aria-pressed="${mode===key}">${text}</button>`).join('')}</div>
+ ${switcher}
  ${actions}
- ${mode==='month'?`<section class="calendar-box">${monthCells(s,month,selected,d)}</section><section class="block"><div class="section-head"><h2>${e(long(selected))}</h2><button class="text-button" data-action="open-day" data-date="${selected}">Abrir dia</button></div>${items(s,all,selected,now)||empty('Nada marcado','Use o botão + para planejar este dia.')}</section>`:
- `${weekStrip(s,selected,mode==='week'?'open-day':'day')}<div class="untimed"><span class="kicker">Sem horário</span><div class="untimed-items">${untimed.length?untimed.map(i=>`<button type="button" data-action="${i.steps?.length?'open-ritual':'edit'}" data-id="${e(i.id)}" data-occurrence="${e(selected)}">${e(i.title)}</button>`).join(''):'Nenhuma tarefa neste dia'}</div></div>${timeGrid(s,days,selected,now)}`}
+ ${mode==='month'?`<section class="calendar-box">${monthCells(s,month,selected,d)}</section><section class="block"><div class="section-head"><h2>${e(long(selected))}</h2><button class="text-button" data-action="open-day" data-date="${selected}">Abrir dia</button></div>${agendaRows(s,dayItems,selected,now)||empty('Nada marcado','Use o botão + para planejar este dia.')}</section>`:
+ `${weekStrip(s,selected,mode==='week'?'open-day':'day')}<div class="untimed"><span class="kicker">Sem horário</span><div class="untimed-items">${untimed.length?untimed.map(i=>`<button type="button" ${destination(i,selected)}>${e(i.title)}</button>`).join(''):'Nenhuma tarefa neste dia'}</div></div>${timeGrid(s,days,selected,now)}`}
  <p class="quiet">Os registros do ciclo não aparecem no calendário.</p>`;
 }
 export function dateJump(s,selected,month,d){
@@ -82,20 +115,30 @@ export function dateJump(s,selected,month,d){
  <section class="calendar-box"><div class="calendar-top"><h2>${e(monthHeading(month))}</h2><div><button class="icon-button" data-action="picker-month" data-dir="-1" aria-label="Mês anterior">${ico('IconeBackPurple20')}</button><button class="icon-button" data-action="picker-month" data-dir="1" aria-label="Próximo mês">${ico('IconeChevPurple19')}</button></div></div>${monthCells(s,month,selected,d,true)}</section>`;
 }
 export function routines(s,d,installed){
- return `${heading('Rotinas','Organize os lembretes por responsabilidade.',d)}
- ${route('Treinos','Abra suas fichas, exercícios e vídeos','IconeCheckGreen17','lilac','workouts')}
- ${route('Cardápio e mercado','Planeje refeições ou importe uma dieta em PDF','IconeCalPurple21','lime','meals')}
- ${route('Modelos de rotina','Crie ou reutilize uma rotina com checklist','IconeRepeatPurple21','lilac','open-models')}
+ const food=s.food,plan=planned(food,d),list=food.list,finished=plan.filter(i=>i.checked).length,work=schedule(s,d).find(i=>i.training&&!i.checked);
+ return `${header('Rotinas',long(d))}
+ <div class="duo routines">
+ <button data-action="workouts" class="featured"><span>${icon('dumbbell')}${icon('ArrowUpRight')}</span><strong>Treinos</strong><small>${work?e(work.training.title):s.workouts.routine.length+(s.workouts.routine.length===1?' ficha':' fichas')}<br>${work?'Hoje · '+scheduleLabel(work):'Abrir treinos'}</small></button>
+ <button data-action="meals" class="mint"><span>${icon('Salad')}${icon('ArrowUpRight')}</span><strong>Cardápio</strong><small>${plan.length} ${plan.length===1?'refeição':'refeições'}<br>${finished} ${finished===1?'concluída':'concluídas'}</small></button>
+ </div>
+ ${mobileRoute('Lista de mercado',list?list.items.filter(i=>i.checked).length+' de '+list.items.length+' itens no carrinho':'Planeje as compras','shopping-basket','lav',list?'meal-market':'meals')}
+ <div class="row-heading"><h2>Minhas rotinas</h2>${btn('Modelos','open-models','text-button')}</div>
+ ${mobileRoute('Cronograma capilar','Hidratação, nutrição e reconstrução','Flower2','pink','hair')}
  ${s.groups.map(g=>{
  const count=s.items.filter(i=>i.group===g.id&&!i.stage&&!i.bucket).length;
- return `<section class="routine-group"><h2 class="kicker">${e(g.name)}</h2>
- ${g.id==='cuidado'?route('Cronograma capilar','Hidratação, nutrição e reconstrução','IconeSparkPurple20','lilac','hair'):''}
- ${route(g.id==='casa'?'Rotina da casa':g.id==='cuidado'?'Outros cuidados':g.name,count?`${count} ${count===1?'atividade':'atividades'}`:'Ainda sem atividades','IconeHomePurple20',g.id==='casa'?'lime':'lilac','group',g.id)}</section>`;
+ return mobileRoute(g.id==='casa'?'Rotina da casa':g.id==='cuidado'?'Outros cuidados':g.name,count?`${count} ${count===1?'atividade':'atividades'}`:'Ainda sem atividades',g.id==='casa'?'House':'repeat-2',g.id==='cuidado'?'mint':'lav','group',`data-group="${e(g.id)}"`);
  }).join('')}
+ ${mobileRoute('Ciclo menstrual','Registro pessoal','droplet','pink','cycle')}
  ${btn('+ Nova responsabilidade','new-group','secondary')}
- <section class="routine-group"><h2 class="kicker">Privado</h2>${route('Ciclo menstrual','Registro separado do calendário','IconeLockPurple20','rose','cycle')}</section>
  ${info('Seus dados ficam neste navegador.','Sem conta, sincronização ou senha no app.')}
  ${!installed?btn('Instalar Ritmo','install','secondary install-button'):''}`;
+}
+export function alerts(s,d,now){
+ const reminders=entriesFor(s.items,d).filter(i=>i.type==='reminder'&&!done(s,i,d));
+ return `${detail('Avisos','Hoje')}
+ ${cycleDue(s.cycle,now)?btn('Ver seu lembrete pessoal','cycle','secondary'):''}
+ ${items(s,reminders,d,now)||empty('Sem lembretes pendentes','Seus lembretes de hoje aparecem aqui.')}
+ ${btn('Configurações','preferences','primary')}`;
 }
 export function group(s,id,d){
  const all=s.items.filter(i=>i.group===id&&!i.stage&&!i.bucket).sort((a,b)=>a.date.localeCompare(b.date));
@@ -113,15 +156,15 @@ export function hair(s,d){
  ${all.map(x=>`<button class="stage-edit" data-action="edit" data-id="${e(x.id)}">${e(x.title)} <small>${e(repeatLabel(x))}</small></button>`).join('')}</section>`;
  }).join('')}</div>`;
 }
-export function cycle(s){
+export function cycle(s,today=keyOf()){
  const dates=s.cycle.dates.slice().reverse(),r=s.cycle.reminder,ends=s.cycle.ends??{};
- const latestEnd=ends[dates[0]];
+ const latestEnd=validCycleEnd(dates[0],ends[dates[0]],today)?ends[dates[0]]:null;
  return `${detail('Ciclo menstrual','Área privada / opcional','Registre datas e, se quiser, programe um aviso.')}
  <section class="cycle-hero rose">${ico('IconeDropBerry33')}<div class="kicker">Último início registrado</div><h2>${dates[0]?e(humanDate(dates[0])):'Nenhum registro'}</h2><small>${latestEnd?`Fim: ${e(humanDate(latestEnd))}`:'Data informada por você, sem estimativas.'}</small></section>
  ${btn('Registrar início','cycle-date')}
  <section class="block"><h2>Lembrete discreto</h2><div class="reminder-card"><strong>“Ver seu lembrete pessoal”</strong><p>${r?`Agendado para ${e(humanDate(r.date))}, às ${r.time}.`:'Aparece em Hoje sem citar o ciclo, se você ativar.'}</p>
  <div class="inline-actions">${btn(r?'Editar lembrete':'Configurar lembrete','cycle-reminder','text-button')}${r?btn('Desativar','clear-reminder','text-button danger'):''}</div></div></section>
- ${dates.length?`<section class="block"><h2>Histórico</h2><ul class="history">${dates.map(d=>`<li class="cycle-entry"><div><strong>${e(humanDate(d,{day:'numeric',month:'long',year:'numeric'}))}</strong><small>${ends[d]?`Fim: ${e(humanDate(ends[d],{day:'numeric',month:'long',year:'numeric'}))}`:'Sem data de fim'}</small></div><div class="cycle-entry-actions">${btn(ends[d]?'Editar fim':'Registrar fim','cycle-end','text-button',`data-date="${d}" aria-label="${ends[d]?'Editar':'Registrar'} fim do período iniciado em ${e(humanDate(d))}"`)}${btn('Excluir','delete-cycle','text-button danger',`data-date="${d}" aria-label="Excluir registro de ${e(humanDate(d))}"`)}</div></li>`).join('')}</ul></section>`:''}
+ ${dates.length?`<section class="block"><h2>Histórico</h2><ul class="history">${dates.map(d=>`<li class="cycle-entry"><div><strong>${e(humanDate(d,{day:'numeric',month:'long',year:'numeric'}))}</strong><small>${ends[d]&&!validCycleEnd(d,ends[d],today)?'Confira a data de fim futura':ends[d]?`Fim: ${e(humanDate(ends[d],{day:'numeric',month:'long',year:'numeric'}))}`:'Sem data de fim'}</small></div><div class="cycle-entry-actions">${btn(ends[d]?'Editar fim':'Registrar fim','cycle-end','text-button',`data-date="${d}" aria-label="${ends[d]?'Editar':'Registrar'} fim do período iniciado em ${e(humanDate(d))}"`)}${btn('Excluir','delete-cycle','text-button danger',`data-date="${d}" aria-label="Excluir registro de ${e(humanDate(d))}"`)}</div></li>`).join('')}</ul></section>`:''}
  ${info('Dados só no aparelho','Sem sincronização ou senha no app. Limpar os dados do navegador apaga os registros.','IconeLockBerry21','rose')}`;
 }
 const select=(name,opts,value)=>`<select name="${name}">${opts.map(([k,t])=>`<option value="${e(k)}" ${value===k?'selected':''}>${e(t)}</option>`).join('')}</select>`;
@@ -134,6 +177,8 @@ export function itemForm(s,i,notesSection=''){
  <form id="item-form" class="form" data-id="${e(i.id)}">
  ${field('O que lembrar?',input('title','text',i.title,'placeholder="Ex.: Hidratação capilar" maxlength="100" required'))}
  ${field('Tipo',select('type',Object.entries(TYPES),i.type))}
+ ${s.workouts?.routine.length?field('Ficha de treino (opcional)',select('workout',[['','Sem ficha'],...s.workouts.routine.map(w=>[w.id,w.title])],i.workout)):''}
+ ${i.workout?btn('Abrir treino','show-training','secondary'):''}
  <div id="ritual-fields" ${i.type==='ritual'?'':'hidden'}><label class="field"><span>Checklist do ritual · um passo por linha</span><textarea name="steps" rows="5" maxlength="2020" placeholder="Ex.: Separar os produtos">${e((i.steps??[]).join('\n'))}</textarea></label></div>
  ${field('Responsabilidade',select('group',s.groups.map(g=>[g.id,g.name]),i.group))}
  <div id="hair-field" ${i.group==='cuidado'?'':'hidden'}>${field('Etapa do cronograma capilar',select('stage',[['','Nenhuma'],...HAIR.map(x=>[x.id,x.name])],i.stage))}</div>
@@ -162,7 +207,7 @@ export function cycleForm(s,d,reminder,start=''){
  return `${detail(reminder?'Lembrete pessoal':'Registrar início','Área privada',reminder?'Escolha quando mostrar o aviso dentro do Ritmo.':'Informe o início. Se o período já terminou, você também pode registrar o último dia.')}
  <form id="${reminder?'cycle-reminder-form':'cycle-date-form'}" class="form">
  ${field(reminder?'Data do lembrete':'Data de início',input('date','date',reminder?r?.date||d:d,reminder?`required min="${d}" max="9999-12-31"`:`required min="2000-01-01" max="${d}"`))}
- ${reminder?field('Horário',input('time','time',r?.time||'09:00','required')):field('Data de fim (opcional)',input('end','date','',`min="2000-01-01" max="${d}"`))}
+ ${reminder?field('Horário',input('time','time',r?.time||'09:00','required')):field('Data de fim (opcional)',input('end','date','',`min="${d}" max="${d}"`))}
  <p class="quiet">${reminder?'O aviso não cita o ciclo e aparece somente dentro do app.':'O registro fica separado do calendário.'}</p>
  ${error}${submit(reminder?'Salvar lembrete':'Salvar registro')}</form>`;
 }
