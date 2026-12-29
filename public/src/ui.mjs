@@ -1,5 +1,8 @@
+import {shortcut as rapunzelShortcut} from './rapunzel-ui.mjs';
+import {treatmentOn} from './rapunzel.mjs';
+import * as well from './wellness-ui.mjs';
 import {keyOf,validCycleEnd,HAIR,REPEATS,TYPES,entriesFor,monthGrid,moveMonth,dateOf,humanDate,capital,isDue,cycleDue,nextHair,occurs,welcome,weekDates,dateLabel,scheduleLabel,timeline,fromMinutes,toMinutes,freeSuggestions,hasOverlap,WEEKDAYS,repeatLabel} from './domain.mjs';
-import {e,icon,header,week,route as mobileRoute,planned,schedule,upcoming,destination,agendaRows} from './mobile.mjs';
+import {e,icon,control,header,week,route as mobileRoute,planned,schedule,upcoming,destination,agendaRows} from './mobile.mjs';
 export {e} from './mobile.mjs';
 const ico=(n)=>`<img class="icon" src="./assets/${n}.svg" alt="">`;
 const btn=(title,action,cl='primary',data='')=>`<button type="button" class="${cl}" data-action="${action}" ${data}>${e(title)}</button>`;
@@ -29,29 +32,38 @@ export function today(s,d,now,hideQuote=false,focusSection="",toolsSection=""){
  const pending=all.filter(i=>!i.checked);
  const earlier=all.filter(i=>i.checked);
  const featured=imminent||pending[0];
- const afterTraining=featured?.training&&featured===pending[0]&&pending.length>1;
+ const afterTraining=featured?.training&&featured===pending[0]&&pending.length>1&&s.wellness.home.some(b=>b.key==='next'&&b.show);
  const length=featured?.endTime?toMinutes(featured.endTime)-toMinutes(featured.time):0;
  const workoutSummary=featured?.training?[featured.training.title,length?length+' min':''].filter(Boolean).join(' · '):'';
  const reminders=pending.filter(i=>i.type==='reminder');
  const due=reminders.some(i=>isDue(d,i.time,now))||cycleDue(s.cycle,now);
- const cta=featured?.training?'Ver treino':featured?.meal?'Ver refeição':featured?.steps?.length?'Ver ritual':'Ver atividade';
+ const cta=featured?.rap?'Ver tratamento':featured?.training?'Ver treino':featured?.meal?'Ver refeição':featured?.steps?.length?'Ver ritual':'Ver atividade';
  const mealText=meal?.title||(meals.length?'Tudo feito':'Cardápio');
- return `${header(words.greeting,long(d),'alerts','Bell','Avisos e configurações',due?'data-due':'')}
- <button class="focus-card" ${featured?destination(featured,d,true):'data-action="quick"'}>
+ const {home,habits}=s.wellness;
+ const sections={
+  next:`<button class="focus-card" ${featured?destination(featured,d,true):'data-action="quick"'}>
  ${ico('IlustracaoRitmoEmOrbita')}
  <span class="kicker">${featured?'A seguir'+(featured.time?'　·　'+featured.time:''):'Seu dia'}</span>
  <strong>${e(featured?.title||(all.length?'Tudo em dia!':'Vamos planejar?'))}</strong>
  <small>${e(workoutSummary|| (featured?.meal?'Cardápio':featured?scheduleLabel(featured):'No seu ritmo'))}</small>
- <span class="focus-cta">${featured?cta:'Adicionar'} ${icon('ArrowRight')}</span></button>
- <div class="duo">
- <button class="lav" data-action="open-calendar"><span>${icon('ListChecks')} Atividades</span><strong>${completed} de ${all.length}</strong><progress aria-label="Progresso do dia" value="${completed}" max="${all.length||1}"></progress></button>
- <button class="mint" data-action="meals"><span>${icon('Salad')}${icon('ArrowUpRight')}</span><strong>${e(mealText)}</strong><small>${meal?.time?meal.time+' · ':''}${meals.length?'Cardápio':'Planejar refeições'}</small></button>
- </div>
- ${cycleDue(s.cycle,now)?`<button class="personal-alert" data-action="cycle">${ico('IconeBellPurple22')} Ver seu lembrete pessoal ${ico('IconeChevPurple18')}</button>`:''}
- <section><div class="row-heading"><h2>${afterTraining?'Depois do treino':'Tarefas do dia'}</h2><button class="text-button" data-action="open-calendar">Ver agenda ${icon('ChevronRight')}</button></div>
+ <span class="focus-cta">${featured?cta:'Adicionar'} ${icon('ArrowRight')}</span></button>`,
+  stats:well.tiles(s.wellness,d),
+  habits:well.habitSummary(habits,d),
+  agenda:`<section><div class="row-heading"><h2>${afterTraining?'Depois do treino':'Tarefas do dia'}</h2><button class="text-button" data-action="open-calendar">Ver agenda ${icon('ChevronRight')}</button></div>
  ${agendaRows(s,afterTraining?pending.slice(1):pending,d,now)||empty(all.length?'Todas concluídas':'Seu dia começa aqui','Use o botão + para planejar.')}
  ${afterTraining?`<details class="completed"><summary>Concluir ou editar o treino de hoje</summary>${agendaRows(s,[featured],d,now)}</details>`:''}
- ${earlier.length?`<details class="completed"><summary>Concluídas (${earlier.length})</summary>${agendaRows(s,earlier,d,now)}</details>`:''}</section>
+ ${earlier.length?`<details class="completed"><summary>Concluídas (${earlier.length})</summary>${agendaRows(s,earlier,d,now)}</details>`:''}</section>`,
+  notes:well.pinned(s.notes),
+  shortcuts:`<div class="duo">
+ <button class="lav" data-action="open-calendar"><span>${icon('ListChecks')} Atividades</span><strong>${completed} de ${all.length}</strong><progress aria-label="Progresso do dia" value="${completed}" max="${all.length||1}"></progress></button>
+ <button class="mint" data-action="meals"><span>${icon('Salad')}${icon('ArrowUpRight')}</span><strong>${e(mealText)}</strong><small>${meal?.time?meal.time+' · ':''}${meals.length?'Cardápio':'Planejar refeições'}</small></button>
+ </div>`
+ };
+ const actions=control("well-home","settings-2","Personalizar Hoje")+control("alerts","Bell","Avisos e configurações",due?"data-due":"");
+ return `<header class="mobile-head well-head"><div><p>${e(long(d))}</p><h1>${e(words.greeting)}</h1></div><div>${actions}</div></header>
+ ${cycleDue(s.cycle,now)?`<button class="personal-alert" data-action="cycle">${ico('IconeBellPurple22')} Ver seu lembrete pessoal ${ico('IconeChevPurple18')}</button>`:''}
+ ${home.filter(b=>b.show).map(b=>sections[b.key]).join('')}
+ <button class="secondary well-custom" data-action="well-home">${icon("settings-2")} Personalizar Hoje</button>
  ${focusSection}
  ${s.prefs?.showQuote!==false&&!hideQuote?`<section class="welcome-quote ${words.period}"><div class="kicker">No seu ritmo</div><p>${e(words.quote)}</p>${ico('IlustracaoRitmoEmOrbita')}<button class="quote-close" data-action="hide-quote" aria-label="Ocultar frase por hoje">${ico('Dismiss')}</button></section>`:''}
  ${toolsSection}
@@ -65,12 +77,12 @@ function monthCells(s,month,selected,today,picker=false){
  const copy=selected instanceof Set;
  return `<div class="calendar-grid">${weekday.map(x=>`<span class="weekday">${x}</span>`).join('')}
  ${monthGrid(month).map(k=>{
- const count=s.items.reduce((n,i)=>n+Number(occurs(i,k)),0)+(picker?0:planned(s.food,k).length),on=copy?selected.has(k):k===selected;
+ const count=s.items.reduce((n,i)=>n+Number(occurs(i,k)),0)+(picker?0:planned(s.food,k).length+treatmentOn(s.rapunzel,k).length),on=copy?selected.has(k):k===selected;
  return `<button type="button" class="${k.startsWith(month)?'':'outside'} ${on?'selected':''} ${count?'marked':''}" data-action="${copy?'copy-day':picker?'pick-day':'day'}" data-date="${e(k)}" aria-pressed="${on}" ${k===today?'aria-current="date"':''} aria-label="${e(long(k))}${count?', '+count+' atividades':''}"><span>${dateOf(k).getDate()}</span></button>`;}).join('')}</div>`;
 }
 function weekStrip(s,day,action='day'){
  return `<div class="week-strip" aria-label="Dias da semana">${weekDates(day).map((d,i)=>{
- const count=s.items.filter(x=>occurs(x,d)).length+planned(s.food,d).length;
+ const count=s.items.filter(x=>occurs(x,d)).length+planned(s.food,d).length+treatmentOn(s.rapunzel,d).length;
  return `<button type="button" data-action="${action}" data-date="${d}" aria-pressed="${d===day}" aria-label="${e(long(d))}${count?', '+count+' atividades':''}"><small>${weekday[i]}</small><strong>${dateOf(d).getDate()}</strong>${count?'<span class="day-dot"></span>':''}</button>`;}).join('')}</div>`;
 }
 const shade=id=>id==='casa'?'green':id==='cuidado'?'care':'personal';
@@ -95,7 +107,7 @@ export function calendar(s,selected,month,d,now,mode='month',period=0){
  const dayItems=schedule(s,selected);
  const switcher=`<div class="view-switch" aria-label="Visão do calendário">${modes.map(([key,text])=>`<button data-action="calendar-mode" data-mode="${key}" aria-pressed="${mode===key}">${text}</button>`).join('')}</div>`;
  if(mode==='day')return `${header('Agenda',monthHeading(month),'new','Plus','Nova atividade',`data-date="${selected}"`)}
- ${week(selected,'day',s.items,s.food)}${switcher}
+ ${week(selected,'day',s.items,s.food,s.rapunzel)}${switcher}
  <div class="row-heading"><button class="day-jump" data-action="jump-date">${selected===d?'Hoje, ':''}${humanDate(selected,{day:'numeric',month:'short'})}</button><small>${dayItems.length} ${dayItems.length===1?'atividade':'atividades'}</small></div>
  ${agendaRows(s,dayItems,selected,now,true)||empty('Nada marcado','Toque em + para criar uma atividade.')}
  ${actions}<button class="secondary org-entry" data-action="open-plan">Planejar semana</button>
@@ -123,6 +135,8 @@ export function routines(s,d,installed){
  </div>
  ${mobileRoute('Lista de mercado',list?list.items.filter(i=>i.checked).length+' de '+list.items.length+' itens no carrinho':'Planeje as compras','shopping-basket','lav',list?'meal-market':'meals')}
  <div class="row-heading"><h2>Minhas rotinas</h2>${btn('Modelos','open-models','text-button')}</div>
+ ${well.routes(s.wellness,d)}
+ ${rapunzelShortcut(s.rapunzel?.[0])}
  ${mobileRoute('Cronograma capilar','Hidratação, nutrição e reconstrução','Flower2','pink','hair')}
  ${s.groups.map(g=>{
  const count=s.items.filter(i=>i.group===g.id&&!i.stage&&!i.bucket).length;
@@ -149,6 +163,7 @@ export function group(s,id,d){
 export function hair(s,d){
  const next=nextHair(s.items,s.completed,d);
  return `${detail('Cronograma capilar','Cuidado pessoal')}
+ ${rapunzelShortcut(s.rapunzel?.[0])}
  <section class="hero hair-hero">${ico('IconeSparkLime39')}<div class="kicker">Próxima etapa</div><h2>${next?HAIR.find(x=>x.id===next.stage).name:'Monte sua rotina'}</h2><p>${next?e(stamp(next.occurrence,next.time,d)):'Agende a primeira etapa abaixo.'}</p></section>
  <div class="stages">${HAIR.map((stage,i)=>{
  const all=s.items.filter(x=>x.stage===stage.id), soon=nextHair(all,s.completed,d);

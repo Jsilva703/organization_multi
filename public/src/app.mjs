@@ -1,3 +1,5 @@
+import {makeRapunzel,rapEditors} from './rapunzel-controller.mjs';
+import {makeWellness,editors} from './wellness-controller.mjs';
 import {quick,schedule} from './mobile.mjs';
 import * as org from './organize.mjs';
 import {makeMeals} from './meal-controller.mjs';
@@ -18,7 +20,7 @@ const freshId=()=>crypto.randomUUID();
 const date=()=>keyOf();
 const clone=()=>structuredClone(store.data);
 const value=(fd,n)=>String(fd.get(n)??'');
-const privatePanels=new Set(['quick','work-session','item','when','date-jump','prefs','group-form','cycle-date','cycle-end','cycle-reminder','copy','note','link-picker','note-scope','inbox','plan','move','priorities','overdue','review','models','model-preview','model-edit','ritual','meal-import','meal-review','meal-edit','meal-plan','meal-ingredients','meal-market','work-import','work-review','work-links','work-detail']);
+const privatePanels=new Set([...rapEditors,...editors,'quick','work-session','item','when','date-jump','prefs','group-form','cycle-date','cycle-end','cycle-reminder','copy','note','link-picker','note-scope','inbox','plan','move','priorities','overdue','review','models','model-preview','model-edit','ritual','meal-import','meal-review','meal-edit','meal-plan','meal-ingredients','meal-market','work-import','work-review','work-links','work-detail']);
 let active='today',panel=null,stack=[],selected=date(),month=selected.slice(0,7),mode='day',period=0;
 let quickDate=date();
 let cycleStart='';
@@ -28,7 +30,7 @@ let noteOccurrence='',itemOccurrence='',linkQuery='',linkTarget=null,linkDay='',
 const noteFilters={query:'',tag:'',pinned:false,scope:'all'};
 let inboxTab='capture',captureSelected='',planDay=date(),planPick='',moveTarget=null,moveDest='',reviewDay='',model=null,ritual=null;
 const stepsFrom=text=>text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-let eventTimer,renderedCue,saving=false,gridScroll=null;
+let eventTimer,renderedCue,renderedDay,saving=false,gridScroll=null;
 function notice(message){clearTimeout(eventTimer);toast.textContent=message;eventTimer=setTimeout(()=>{toast.textContent='';},3400);}
 function showStorage(message){storageAlert.textContent=message;storageAlert.hidden=false;}
 const error=(form,message)=>{const p=form.querySelector('.form-error');if(p){p.hidden=false;p.textContent=message;}};
@@ -49,6 +51,9 @@ function cue(s,n){
  const d=keyOf(n);
  return JSON.stringify([d,welcome(n).period,cycleDue(s.cycle,n),schedule(s,active==='calendar'?selected:d).filter(x=>isDue(active==='calendar'?selected:d,x.endTime||x.time,n)).map(x=>x.id)]);
 }
+const rapunzel=makeRapunzel({copy:clone,current:()=>panel,open,replace:next=>{panel=next;render(true);},
+ close:next=>{if(next)stack[stack.length-1]=next;close();},render,notice,error,save,today:date,makeId:freshId});
+const wellness=makeWellness({copy:clone,open,close,render,save,notice,error,today:date,makeId:freshId,current:()=>panel});
 const meals=makeMeals({get:()=>store.data,copy:clone,open,close,render,save,notice,error,today:date,makeId:freshId,current:()=>panel});
 const workouts=makeWorkouts({get:()=>store.data,copy:clone,open,close,render,save,notice,error,today:date,makeId:freshId,current:()=>panel});
 function layoutTimeline(){
@@ -68,7 +73,7 @@ function layoutTimeline(){
 function render(focus=false){
  const s=store.data,n=new Date(),d=keyOf(n);
  if(!focus&&gridScroll===null)gridScroll=root.querySelector('.time-view')?.scrollTop??null;
- root.innerHTML=panel==='alerts'?view.alerts(s,d,n):panel==='quick'?quick():workouts.view(panel,s,d)??(meals.view(panel,s,d))??(panel==='inbox'?ov.inboxView(s,inboxTab,captureSelected,d):
+ root.innerHTML=panel==='alerts'?view.alerts(s,d,n):panel==='quick'?quick():rapunzel.view(panel,s,d)??wellness.view(panel,s,d)??workouts.view(panel,s,d)??(meals.view(panel,s,d))??(panel==='inbox'?ov.inboxView(s,inboxTab,captureSelected,d):
   panel==='plan'?ov.planView(s,planDay,d,planPick):
   panel==='move'?ov.moveView(s,moveTarget.item,moveTarget.day,d,moveDest):
   panel==='overdue'?ov.overdueView(s,d):
@@ -95,9 +100,11 @@ function render(focus=false){
   active==='calendar'?view.calendar(s,selected,month,d,n,mode,period):
   active==='notes'?notebook.notesList(s,noteFilters):
   active==='routines'?view.routines(s,d,isInstalled()):view.today(s,d,n,quoteHiddenOn===d,ov.todayFocus(s,d),ov.todayTools(s,d)));
- navbar.hidden=stack.includes('item')||privatePanels.has(panel)&&!['quick','meal-market','work-detail','work-session'].includes(panel);
- navbar.innerHTML=view.nav(panel?.startsWith('work')||panel?.startsWith('meal')?'routines':active);
+ navbar.hidden=stack.includes('item')||privatePanels.has(panel)&&!['quick','rap-quiz','rap-journal','well-home','meal-market','work-detail','work-session'].includes(panel);
+ const routinePanel=panel?.startsWith('rap-')||(panel?.startsWith('well-')&&panel!=='well-home')||panel?.startsWith('work')||panel?.startsWith('meal');
+ navbar.innerHTML=view.nav(routinePanel?'routines':active);
  layoutTimeline();
+ renderedDay=d;
  renderedCue=cue(s,n);
  if(focus){window.scrollTo(0,0);root.focus({preventScroll:true});}
 }
@@ -226,8 +233,11 @@ async function showInstall(){
 }
 document.addEventListener('click',async ev=>{
  const el=ev.target.closest('button[data-action],button[data-nav]');if(!el||saving)return;
+ if((el.dataset.nav||['back','quick'].includes(el.dataset.action))&&!rapunzel.canLeave())return;
  if(el.dataset.nav){main(el.dataset.nav);return;}
  const {action,id,date:key,time,group,stage,dir}=el.dataset;
+ if(action.startsWith('rap-')){await rapunzel.action(action,el);return;}
+ if(action.startsWith('well-')){await wellness.action(action,el);return;}
  if(action==='quick'){
   if(panel!=='quick'){quickDate=!panel&&active==='calendar'?selected:date();open('quick');}
   return;
@@ -389,6 +399,7 @@ document.addEventListener('click',async ev=>{
  }
 });
 root.addEventListener('input',ev=>{
+ rapunzel.edit(ev.target);
  const el=ev.target;
  if(el.form?.id==='cycle-date-form'&&el.name==='date')el.form.elements.end.min=el.value||'2000-01-01';
  if(el.id==='link-search'){linkQuery=el.value;root.querySelector('#link-results').innerHTML=notebook.activityChoices(store.data,linkQuery,note.link?.activityId);}
@@ -414,6 +425,7 @@ function checkPeriod(form,changed){
  return true;
 }
 root.addEventListener('change',async ev=>{
+ if(ev.target.form?.id==='rap-start'){rapunzel.configure(ev.target.form);return;}
  const el=ev.target;
  if(['cycle-date-form','cycle-end-form'].includes(el.form?.id))checkPeriod(el.form,true);
  if(el.name==='scope'&&panel==='note-scope'){
@@ -458,6 +470,8 @@ root.addEventListener('change',async ev=>{
 root.addEventListener('submit',async ev=>{
  ev.preventDefault();if(saving)return;
  const f=ev.target,fd=new FormData(f),copy=clone();
+ if(f.id.startsWith('rap-')){await rapunzel.submit(f,fd,copy);return;}
+ if(f.id.startsWith('well-')){await wellness.submit(f,fd,copy);return;}
  if(f.id.startsWith('work-')){await workouts.submit(f,fd,copy);return;}
  if(f.id.startsWith('meal-')){await meals.submit(f,fd,copy);return;}
  const key=value(fd,'date'),time=value(fd,'time');let message;
@@ -612,8 +626,10 @@ root.addEventListener('keydown',ev=>{
 });
 setInterval(()=>{if(panel==='work-session'&&!document.hidden)workouts.tick();},1000);
 function tick(){
- if(document.hidden||panel||saving||document.activeElement?.matches('button,input,select'))return;
+ if(document.hidden||saving)return;
  const n=new Date();
+ if((panel==='rap-plan'||panel?.startsWith('well-'))&&!privatePanels.has(panel)&&renderedDay!==keyOf(n))render();
+ if(panel||renderedDay===keyOf(n)&&document.activeElement?.matches('button,input,select'))return;
  if(cue(store.data,n)!==renderedCue)render();
  const clock=root.querySelector('.now-line time');
  if(clock)clock.textContent=n.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});

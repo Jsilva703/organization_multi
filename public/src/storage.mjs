@@ -1,3 +1,5 @@
+import {normalizePlans} from './rapunzel.mjs';
+import {emptyWellness,normalizeWellness} from './wellness.mjs';
 import {BUCKETS,DEFAULT_MODELS} from './organize.mjs';
 import {emptyFood,normalizeFood} from './meals.mjs';
 import {emptyWorkout,normalizeWorkouts} from './workouts.mjs';
@@ -6,9 +8,9 @@ import {DEFAULT_GROUPS,HAIR,REPEATS,TYPES,validDate,validTime,normalizeWeekdays,
 // Keep the key: the old reader rejects the new schema version and its stale
 // write comparison then prevents it from replacing the stored organizer.
 export const KEY='ritmo.organizador.v1';
-export const VERSION=5;
-const LEGACY_VERSIONS=[1,2,3,4];
-const fresh=()=>({version:VERSION, groups:DEFAULT_GROUPS.map(g=>({...g})), items:[], completed:{},inbox:[],priorities:{},rituals:{},models:DEFAULT_MODELS.map(m=>({...m,steps:[...m.steps]})),reviewed:[],notes:[],prefs:{name:'',showQuote:true},cycle:{dates:[],ends:{},reminder:null},food:emptyFood(),workouts:emptyWorkout()});
+export const VERSION=7;
+const LEGACY_VERSIONS=[1,2,3,4,5,6];
+const fresh=()=>({version:VERSION, groups:DEFAULT_GROUPS.map(g=>({...g})), items:[], completed:{},inbox:[],priorities:{},rituals:{},models:DEFAULT_MODELS.map(m=>({...m,steps:[...m.steps]})),reviewed:[],notes:[],prefs:{name:'',showQuote:true},cycle:{dates:[],ends:{},reminder:null},food:emptyFood(),workouts:emptyWorkout(),wellness:emptyWellness(),rapunzel:[]});
 const record=o=>o&&typeof o==='object'&&!Array.isArray(o);
 const bounded=(x,n)=>typeof x==='string'&&x.trim().length>0&&x.length<=n;
 const idOkay=x=>typeof x==='string'&&/^[a-z0-9-]{1,80}$/i.test(x)&&!['constructor','prototype','__proto__'].includes(x);
@@ -86,7 +88,7 @@ export function normalize(value){
     if(!title&&!body.trim()&&!checks.length)continue;
     seenNotes.add(n.id);notes.push({id:n.id,title,body,checks,tag,link:normalizeLink(n.link,byId.get(n.link?.activityId)),pinned:n.pinned===true,updatedAt:Number.isFinite(n.updatedAt)&&n.updatedAt>=0?n.updatedAt:0});
   }
-  return {version:VERSION,groups,items,completed,inbox,priorities,rituals,models,reviewed,notes,prefs,cycle:{dates,ends,reminder},food:normalizeFood(value.food),workouts:normalizeWorkouts(value.workouts)};
+  return {version:VERSION,groups,items,completed,inbox,priorities,rituals,models,reviewed,notes,prefs,cycle:{dates,ends,reminder},food:normalizeFood(value.food),workouts:normalizeWorkouts(value.workouts),wellness:normalizeWellness(value.wellness),rapunzel:normalizePlans(value.rapunzel)};
 }
 export function openStore(storage,locks=globalThis.navigator?.locks) {
   let data=fresh(),readError=false,raw=null,lastError='';
@@ -122,7 +124,8 @@ export function openStore(storage,locks=globalThis.navigator?.locks) {
         return await withLock(()=>{
           // Re-read inside the lock so opening a tab cannot overwrite a concurrent save.
           if(!api.refresh())return false;
-          if(raw===null||JSON.parse(raw).version===VERSION)return true;
+          // V5 and V6 already check for stale writes. Upgrade only on the first successful edit.
+          if(raw===null||[5,6,VERSION].includes(JSON.parse(raw).version))return true;
           return api.save(data);
         });
       }catch{lastError='storage';return false;}

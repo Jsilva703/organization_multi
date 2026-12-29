@@ -1,3 +1,4 @@
+import {treatmentOn} from './rapunzel.mjs';
 import {entriesFor,keyOf,weekDates,humanDate,dateOf,scheduleLabel,toMinutes,isDue} from './domain.mjs';
 
 export const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -8,8 +9,8 @@ export const subhead=(title,right='')=>`<header class="subhead">${control('back'
 export function header(title,label,action='quick',key='Plus',hint='Adicionar',attrs=''){
  return `<header class="mobile-head"><div><p>${e(label)}</p><h1>${e(title)}</h1></div>${control(action,key,hint,attrs)}</header>`;
 }
-export function week(day,action,items=[],food){
- return `<div class="mobile-week">${weekDates(day).map((d,i)=>`<button type="button" data-action="${action}" data-date="${d}" ${entriesFor(items,d).length||planned(food,d).length?'data-busy':''} aria-label="${humanDate(d)}" aria-pressed="${d===day}">${['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'][i]}<strong>${dateOf(d).getDate()}</strong></button>`).join('')}</div>`;
+export function week(day,action,items=[],food,plans){
+ return `<div class="mobile-week">${weekDates(day).map((d,i)=>`<button type="button" data-action="${action}" data-date="${d}" ${entriesFor(items,d).length||planned(food,d).length||treatmentOn(plans,d).length?'data-busy':''} aria-label="${humanDate(d)}" aria-pressed="${d===day}">${['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'][i]}<strong>${dateOf(d).getDate()}</strong></button>`).join('')}</div>`;
 }
 export function route(title,label,key,tone,action,attrs=''){
  return `<button type="button" class="mobile-row" data-action="${action}" ${attrs}>${circle(key,tone)}<span class="row-body"><strong>${e(title)}</strong><small>${e(label)}</small></span>${icon('ChevronRight')}</button>`;
@@ -32,10 +33,11 @@ export function planned(food,day){
 export function schedule(s,day){
  const items=entriesFor(s.items,day).map(i=>({...i,checked:s.completed[i.id]?.includes(day)??false,
   training:i.workout?s.workouts?.routine.find(w=>w.id===i.workout):null}));
- return [...items,...planned(s.food,day)].sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+ return [...items,...planned(s.food,day),...treatmentOn(s.rapunzel,day)].sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
 }
 export const upcoming=(all,day,now)=>all.find(i=>!i.checked&&i.time&&!isDue(day,i.endTime||i.time,now));
 function meta(i,s){
+ if(i.rap)return ['Flower2','pink','Projeto Rapunzel'];
  if(i.meal)return ['Utensils','mint','Alimentação'];
  if(i.training)return ['dumbbell','lav','Treino'];
  if(i.stage)return ['Flower2','pink','Cuidado pessoal'];
@@ -43,7 +45,7 @@ function meta(i,s){
  return [i.group==='casa'?'House':'NotebookPen1','lav',group];
 }
 export function destination(i,d,featured=false){
- const go=i.meal?'meals':featured&&i.training?'work-open':i.steps?.length?'open-ritual':'edit';
+ const go=i.rap?'rap-detail':i.meal?'meals':featured&&i.training?'work-open':i.steps?.length?'open-ritual':'edit';
  return `data-action="${go}" data-id="${e(i.training&&featured?i.training.id:i.id)}" data-occurrence="${d}" data-date="${d}"`;
 }
 export function agendaRows(s,all,d,now,agenda=false){
@@ -56,6 +58,7 @@ export function agendaRows(s,all,d,now,agenda=false){
   const info=agenda?(duration?duration+' min':group):[i.time?scheduleLabel(i):'',group,i.type==='reminder'&&isDue(d,i.time,now)&&!i.checked?'Pendente':''].filter(Boolean).join(' · ');
   const content=`<span class="row-body"><strong>${e(i.title)}</strong><small>${e(info)}</small></span>`;
   if(agenda)return `${i===nextSlot?`<div class="now-line"><time>${current}</time></div>`:''}<div class="timeline-row"><time>${i.time||'Livre'}</time><button class="mobile-row ${i.checked?'':i===next?'featured':tone}" ${destination(i,d)}>${icon(key)}${content}${icon(i.checked?'check':'ChevronRight')}</button></div>`;
+  if(i.rap)return `<div class="daily-row ${i.checked?"done":""}"><button class="mobile-row" ${destination(i,d)}>${circle(key,tone)}${content}</button><button type="button" class="rp-check" data-action="rap-toggle" data-date="${d}" aria-label="Concluir tratamento" aria-pressed="${i.checked}">${i.checked?icon("check"):""}</button></div>`;
   return `<div class="daily-row ${i.checked?'done':''}"><button class="mobile-row" ${destination(i,d)}>${circle(key,tone)}${content}</button>
   <label class="tap"><input class="tick" type="checkbox" ${i.meal?'data-meal-done':'data-action="toggle"'} data-id="${e(i.id)}" data-date="${d}" aria-label="${e(i.title)}" ${i.checked?'checked':''}></label></div>`;
  }).join('');
